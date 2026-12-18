@@ -1,3 +1,4 @@
+import { getUniversityGoalDeadlines } from './university-goals.js';
 /** Calendar-aware university milestones. Planned dates are preparation targets,
  * never invented university deadlines or evidence of an admission decision. */
 const dayMs = 86_400_000;
@@ -10,7 +11,10 @@ const step = (id, title, minutes, ...instructions) => ({ id, title, minutes, ins
 const entry = (key, title, description, category, steps) => ({ key, title, description, category, steps });
 
 function programme(state, pathway) {
-  return state.universities.find(university => university.country === pathway && university.status !== 'applied') || state.universities.find(university => university.country === pathway);
+  const saved = state.universities.find(university => university.country === pathway && university.status !== 'applied');
+  const choices = (state.universityGoals?.goals || []).filter(goal => goal.country === pathway && goal.active);
+  const choice = choices.find(goal => goal.priority === 'high') || choices[0];
+  return saved || (choice ? { name: choice.name, url: choice.sourceUrl } : state.universities.find(university => university.country === pathway));
 }
 
 function observedSetup(state, phaseKey, itemKey, actionKey) {
@@ -126,7 +130,9 @@ export function getRoadmap(state, pathway = 'USA', date) {
   const universities = state.universities.filter(item => item.country === path && item.status !== 'applied');
   // Official saved deadlines override preparation targets; no default deadline
   // is presented as verified. The selected application cycle remains explicit.
-  const deadlines = universities.map(item => item.deadline).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= periods.applications[0] && value <= periods.applications[1]).sort();
+  const programmeDates = getUniversityGoalDeadlines(state, date).filter(item =>
+    state.universityGoals.goals.some(goal => goal.id === item.goalId && goal.country === path && goal.entryYear === entryYear));
+  const deadlines = [...universities.map(item => item.deadline), ...programmeDates.map(item => item.date)].filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= periods.applications[0] && value <= periods.applications[1]).sort();
   const phases = definitions(state, path).map(([phaseKey, label, entries]) => {
     const [start, end] = periods[phaseKey];
     const items = entries.map(definition => {
@@ -145,7 +151,7 @@ export function getRoadmap(state, pathway = 'USA', date) {
         pathway: path, phaseId: `${path}-${phaseKey}`, goalId: goalForCategory(definition.category), planningStart: start,
         dueDate: isSubmission && deadlines[0] ? deadlines[0] : end, dateVerified: Boolean(isSubmission && deadlines[0]),
         completedSteps, totalSteps: steps.length, actionProgress: Math.round(steps.reduce((sum, action) => sum + Math.min(action.minutes, action.completedMinutes), 0) / Math.max(1, steps.reduce((sum, action) => sum + action.minutes, 0)) * 100), steps, nextStep,
-        link: path === 'Germany' && definition.key === 'calendar' ? 'https://www.hochschulstart.de/' : programme(state, path)?.url || official,
+        link: isSubmission && programmeDates.some(item => item.date === deadlines[0]) ? programmeDates.find(item => item.date === deadlines[0]).sourceUrl : path === 'Germany' && definition.key === 'calendar' ? 'https://www.hochschulstart.de/' : programme(state, path)?.url || official,
       };
     });
     const dateStatus = date < start ? 'upcoming' : date > end ? 'past' : 'current';

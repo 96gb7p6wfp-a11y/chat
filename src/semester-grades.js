@@ -3,7 +3,8 @@
  * semester grade and never convert an individual assessment into an Abitur result.
  * School-specific weights must be supplied by the learner/teacher.
  */
-import { SEMESTERS } from './grades.js';
+import { SEMESTERS, calculateSubject, requiredFutureGrades, calculateGradeAverage } from './grades.js';
+import { courseAssessmentPlan } from './hessen.js';
 
 const numeric = value => value !== '' && value !== null && value !== undefined && typeof value !== 'boolean' && Number.isFinite(Number(value)) ? Number(value) : null;
 const bounded = (value, min, max) => { const number = numeric(value); return number !== null && number >= min && number <= max ? number : null; };
@@ -21,7 +22,7 @@ export function normalizeSemesterConfig(value = {}) {
     let id = short(raw.id);
     if (!id || seen.has(id)) id = `semester-future-${index}`;
     seen.add(id);
-    return { id, points: points(raw.points), weight: weight(raw.weight) };
+    return { id, points: points(raw.points), weight: weight(raw.weight), ...(short(raw.examId) ? { examId: short(raw.examId) } : {}) };
   });
   const rangeMin = points(input.continuousRange?.min);
   const rangeMax = points(input.continuousRange?.max);
@@ -34,6 +35,7 @@ export function normalizeSemesterConfig(value = {}) {
     teacherConfirmed: input.teacherConfirmed === true,
     writtenMode: ['equal', 'weighted'].includes(input.writtenMode) ? input.writtenMode : 'unset',
     futureWritten,
+    replacementExamIds: [...new Set((Array.isArray(input.replacementExamIds) ? input.replacementExamIds : []).map(short).filter(Boolean))].slice(0, 100),
     replacementGradeIds: [...new Set((Array.isArray(input.replacementGradeIds) ? input.replacementGradeIds : []).filter(value => typeof value === 'string' && value.trim()).map(short))].slice(0, 100),
     continuousRange: { min: rangeMin, max: rangeMax },
   };
@@ -66,10 +68,10 @@ function solve(constant, coefficient, target) {
 }
 
 /** Only actual dated semester assessments enter the written pool. */
-export function getSemesterEstimate(data, subjectId, semester = 'Q1') {
+export function getSemesterEstimate(data, subjectId, semester = 'Q1', scenario = {}) {
   const subject = (data.subjects || []).find(entry => entry.id === subjectId);
   const scope = SEMESTERS.includes(semester) ? semester : 'Q1';
-  const config = normalizeSemesterGrading(data.semesterGrading).configs.find(entry => entry.subjectId === subjectId && entry.semester === scope) || normalizeSemesterConfig({ subjectId, semester: scope });
+  const config = scenario.config || normalizeSemesterGrading(data.semesterGrading).configs.find(entry => entry.subjectId === subjectId && entry.semester === scope) || normalizeSemesterConfig({ subjectId, semester: scope });
   const target = points(subject?.target);
   const records = (data.grades || []).filter(record => record.subjectId === subjectId && record.semester === scope && dateIsValid(record.date) && points(record.points) !== null);
   const writtenRecords = records.filter(record => record.type === 'written' || config.replacementGradeIds.includes(record.id));
@@ -79,6 +81,9 @@ export function getSemesterEstimate(data, subjectId, semester = 'Q1') {
   if (config.writtenShare !== 0 && config.writtenMode === 'unset') missing.push('Gewichtung der Klausuren untereinander');
   const weighted = config.writtenMode === 'weighted';
   const known = writtenRecords.map(record => ({ ...record, points: Number(record.points), scenarioWeight: weighted ? weight(record.weight) : 1 }));
+  // The live forecast may use a separate, term-specific starting assumption.
+  // Never count that assumption as an assessment or combine it with dated marks.
+  if (!known.length && points(scenario.writtenBaseline) !== null) known.push({ points: scenario.writtenBaseline, scenarioWeight: weighted ? null : 1 });
   const future = config.futureWritten.map(record => ({ ...record, scenarioWeight: weighted ? record.weight : 1 }));
   if (config.writtenShare !== 0 && weighted && [...known, ...future].some(record => record.scenarioWeight === null)) missing.push('Einzelgewicht jeder Klausur');
   const all = [...known, ...future];
@@ -91,8 +96,9 @@ export function getSemesterEstimate(data, subjectId, semester = 'Q1') {
   const missingResult = explanation => ({ status: 'missing-data', requiredScore: null, minimumWholePoints: null, achievable: null, explanation });
   const noCalculation = explanation => ({ ...base, status: 'missing-data', missing, estimatedPoints: null, projectedWrittenAverage: null, requiredNext: missingResult(explanation), requiredRemaining: missingResult(explanation), requiredContinuous: missingResult(explanation), nextRange: null, outcomeRange: null, explanation });
   if (missing.length) return noCalculation(`Ergänze: ${missing.join(', ')}. Es wird keine Gewichtung angenommen.`);
-  if (target === null) return noCalculation('Lege zuerst dein Fachziel fest.');
 
+
+  if (target === null && !scenario.config) return noCalculation('Lege zuerst dein Fachziel fest.');
   const share = config.writtenShare;
   const denominator = share === 0 ? 1 : totalWeight;
   const weightedValue = record => record.points * record.scenarioWeight;
@@ -139,4 +145,109 @@ export function getSemesterEstimate(data, subjectId, semester = 'Q1') {
   const outcomeRange = minContinuous !== null && maxContinuous !== null && minContinuous <= maxContinuous ? { min: share * fixedWrittenSum / denominator + (1 - share) * minContinuous, max: share * (fixedWrittenSum + unknownWeight * 15) / denominator + (1 - share) * maxContinuous } : null;
   const explanation = estimatedPoints === null ? 'Einzelleistungen, Mitarbeit und offene Annahmen bleiben getrennt. Fehlende Angaben ergeben keine bestätigte Halbjahresnote.' : `Dein gewähltes Modell ergibt ${display(estimatedPoints)} Punkte. Die Halbjahresnote wird von deiner Lehrkraft festgelegt; die App bestätigt sie nicht.`;
   return { ...base, status: 'scenario', missing: [], estimatedPoints, projectedWrittenAverage, requiredNext, requiredRemaining, requiredContinuous, nextRange, outcomeRange, writtenShare: share, explanation, assumptions: [config.teacherConfirmed ? 'Die Gewichtung wurde von dir als lehrkraftbestätigt markiert.' : 'Vorläufige Gewichtung von dir gewählt; noch nicht durch die Lehrkraft bestätigt.', config.writtenMode === 'equal' ? 'Du hast gleiche Gewichte für alle einbezogenen Klausuren gewählt.' : 'Du hast Einzelgewichte für die einbezogenen Klausuren gewählt.', config.continuousStatus === 'confirmed' ? 'Die Mitarbeit wurde von dir als mitgeteilt markiert.' : 'Die Mitarbeit ist deine eigene Annahme.', 'Präsentationen und andere Leistungen gehen nur mit deiner ausdrücklichen Zuordnung als Klausurersatz in den Klausurbereich ein.'] };
+}
+
+const missingTarget = explanation => ({ status: 'missing-data', minimumWholePoints: null, requiredScore: null, explanation });
+const byTime = (a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '') || a.id.localeCompare(b.id);
+
+/** Match saved assumptions to calendar slots without appending a second copy of the same exam. */
+function matchSlots(saved, events) {
+  const unlinked = saved.filter(item => !item.examId);
+  const slots = events.map(event => {
+    const savedSlot = saved.find(item => item.examId === event.id) || unlinked.shift();
+    return { points: null, weight: null, ...savedSlot, examId: event.id };
+  });
+  return [...slots, ...unlinked];
+}
+
+function selectRequired(model, openCount) {
+  if (model.target === null) return missingTarget('Lege ein Fachziel in den Noteneinstellungen fest.');
+  if (openCount > 1) return { ...model.requiredRemaining, mean: true, range: model.nextRange };
+  return model.requiredNext;
+}
+
+/** One live scenario for the calendar, grade detail, priority and Abitur projection.
+ * A forecast never creates a grade. Custom subject rules apply unless a separate
+ * semester model was chosen. Non-written exams need an explicit assignment.
+ */
+export function getSemesterProjection(data, subjectId, semester, today, exam = null) {
+  const scoped = { ...data, grades: (data.grades || []).filter(grade => grade.date <= today) };
+  const academic = calculateSubject(scoped, subjectId, semester || undefined);
+  const base = { current: academic.average, target: academic.target, forecast: null, semester, currentLabel: academic.methodLabel };
+  if (!SEMESTERS.includes(semester)) return { ...base, required: missingTarget('Ordne die Prüfung zuerst einem Halbjahr zu.') };
+  const confirmed = data.hessen?.semesterResults?.find(row => row.subjectId === subjectId && row.semester === semester && row.status === 'confirmed' && row.points != null);
+  if (confirmed) return { ...base, current: confirmed.points, currentLabel: 'Bestätigte Halbjahresnote', confirmed: true, required: missingTarget('Das Halbjahr ist bereits bestätigt. Prüfe die Zuordnung.') };
+
+  const reported = new Set((data.recovery?.records || []).filter(item => item.gradeId && scoped.grades.some(grade => grade.id === item.gradeId)).map(item => item.examId));
+  const events = (data.exams || []).filter(item => {
+    const term = item.semester || (/^q1-hessen-2026/.test(item.importKey || '') ? 'Q1' : '');
+    return item.subjectId === subjectId && term === semester && item.date >= today && !reported.has(item.id);
+  }).sort(byTime);
+  const config = normalizeSemesterConfig(data.semesterGrading?.configs?.find(item => item.subjectId === subjectId && item.semester === semester) || { subjectId, semester });
+  if (academic.mode && academic.mode !== 'simple' && config.writtenShare === null && config.writtenMode === 'unset' && !config.futureWritten.length && config.continuousPoints === null && !config.replacementExamIds.length && !config.replacementGradeIds.length) {
+    return subjectProjection(base, academic, events, exam);
+  }
+
+  const assessment = courseAssessmentPlan(scoped, subjectId, semester);
+  const projectedEvents = events.filter(item => (item.format || 'written') === 'written' || config.replacementExamIds.includes(item.id));
+  const slots = matchSlots(config.futureWritten, projectedEvents);
+  const forecastSlots = slots.slice();
+  const index = exam ? slots.findIndex(entry => entry.examId === exam.id) : 0;
+  // Solve the selected event independently, keeping every other fixed assumption.
+  if (index >= 0 && slots[index]) {
+    const [active] = slots.splice(index, 1);
+    slots.unshift({ ...active, points: null });
+  }
+  const known = academic.records.filter(record => record.type === 'written' || config.replacementGradeIds.includes(record.id));
+  const participation = academic.records.filter(record => ['oral', 'participation'].includes(record.type) && !known.includes(record));
+  const baseline = data.hessen?.plan?.baselines?.find(item => item.subjectId === subjectId && item.semester === semester);
+  const writtenBaseline = known.length ? null : points(baseline?.written);
+  const oralBaseline = participation.length || config.continuousPoints !== null ? null : points(baseline?.oral);
+  const oral = config.continuousPoints ?? calculateGradeAverage(participation).average ?? oralBaseline;
+  const count = known.length + Number(writtenBaseline !== null);
+  const total = Math.max(count + slots.length, assessment.expected ?? 0);
+  const share = config.writtenShare ?? (total === 1 ? 1 / 3 : total > 1 ? .5 : null);
+  const model = { ...config, writtenShare: share, writtenMode: config.writtenMode === 'unset' ? 'equal' : config.writtenMode, continuousPoints: oral };
+  const evaluate = futureWritten => getSemesterEstimate(scoped, subjectId, semester, { config: { ...model, futureWritten }, writtenBaseline });
+  const now = evaluate([]);
+  const current = now.estimatedPoints ?? academic.average;
+  const result = evaluate(slots);
+  const openCount = slots.filter(item => item.points === null).length;
+  const outstanding = Math.max(0, total - count - slots.length);
+  const projected = evaluate(forecastSlots.map(item => ({ ...item, points: item.points ?? result.knownWrittenAverage })));
+  const required = index < 0 ? missingTarget('Ordne diese Leistung bei Bedarf als Klausurersatz zu oder hinterlege die Gewichtung der Leistungsart.')
+    : outstanding && slots.length ? missingTarget('Weitere Leistungsnachweise sind vorgesehen. Ergänze Termine oder die offenen Klausuren im Halbjahresmodell.')
+    : selectRequired(result, openCount);
+  return {
+    ...base, required, current, currentLabel: now.estimatedPoints !== null ? 'Gewichtete Schätzung' : base.currentLabel,
+    forecast: outstanding || index < 0 ? null : projected.estimatedPoints,
+    written: result.knownWrittenAverage, oral, share, slots, outstanding, events, projectedEvents,
+    suggestedShare: config.writtenShare === null, automaticOral: config.continuousPoints === null && participation.length > 0,
+    baseline: writtenBaseline !== null || oralBaseline !== null, weighted: model.writtenMode === 'weighted',
+    openCount, teacherConfirmed: config.teacherConfirmed,
+    recovery: required.status === 'impossible' ? evaluate(slots.map(item => ({ ...item, points: item.points ?? 15 }))).requiredContinuous : null,
+  };
+}
+
+// A saved subject-specific rule (e.g. oral 2 : written 1) uses the same solver
+// as the existing grade screen. Do not silently drop unsupported categories.
+function subjectProjection(base, academic, events, exam) {
+  const saved = academic.subject.forecast;
+  const assumptions = saved?.semester === base.semester ? saved.future || [] : [];
+  const future = events.map((item, index) => {
+    const type = ({ oral: 'oral', test: 'other', practical: 'other' })[item.format] || 'written';
+    const slot = assumptions[index]?.type === type ? assumptions[index] : {};
+    return { ...slot, type, points: slot.points ?? null };
+  });
+  future.push(...assumptions.slice(events.length));
+  const projected = future.map(item => ({ ...item, points: item.points ?? academic.categories[item.type] }));
+  const index = exam ? events.findIndex(item => item.id === exam.id) : 0;
+  if (future[index]) future[index] = { ...future[index], points: null };
+  const openCount = future.filter(item => item.points == null).length;
+  const { records, target, grading } = academic;
+  const result = requiredFutureGrades({ target, records, future, grading });
+  const changes = result.calculation;
+  const required = { ...result, mean: openCount > 1, constant: result.minPossible, coefficient: changes ? changes.coefficient / changes.denominator : null };
+  const forecast = records.length + projected.length < 2 || projected.some(item => item.points === null) ? null : calculateGradeAverage([...records, ...projected], grading).average;
+  return { ...base, required, forecast, events, custom: true, openCount };
 }

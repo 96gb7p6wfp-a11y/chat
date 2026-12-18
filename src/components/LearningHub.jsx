@@ -25,7 +25,7 @@ const VIEWS = {
 const normalizeView = value => Object.hasOwn(VIEWS, value) ? value : 'overview';
 
 /** One vertical academic menu; existing records and detailed editors stay intact. */
-export default function LearningHub({ data, today, onChange, notify, onSelectDay, onOpenProfile, onOpenTask, onOpenSchoolImport, onPractice, initialView = 'overview', initialSubjectId = '', onOpenFuture }) {
+export default function LearningHub({ onEditGrades, data, today, onChange, notify, onSelectDay, onOpenProfile, onOpenTask, onOpenSchoolImport, onPractice, initialView = 'overview', initialSubjectId = '', onOpenFuture }) {
   const recordsRef = useRef(null);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [view, setView] = useState(() => initialSubjectId ? 'grades' : normalizeView(initialView));
@@ -53,7 +53,7 @@ export default function LearningHub({ data, today, onChange, notify, onSelectDay
       <details className="learning-more"><summary>Rückblick & Organisation</summary><nav className="learning-menu" aria-label="Weitere Lernbereiche">{Object.entries(VIEWS).filter(([key]) => organization.includes(key)).map(menuRow)}</nav></details>
     </> : <>
       <header className="learning-detail-heading"><button type="button" className="learning-back" onClick={() => open('overview')} aria-label="Zurück zu Lernen"><ArrowLeft size={18}/><span>Lernen</span></button><h1>{VIEWS[view].label}</h1></header>
-      {['week', 'timetable', 'exams', 'events', 'schedule'].includes(view) && <Plan {...common} initialView={view} embedded onViewChange={changePlanView}/>}
+      {['week', 'timetable', 'exams', 'events', 'schedule'].includes(view) && <Plan {...common} onEditGrades={onEditGrades} initialView={view} embedded onViewChange={changePlanView}/>}
       {view === 'grades' && <AcademicGrades {...common} key={initialSubjectId || 'overview'} initialSubjectId={initialSubjectId}/>}
       {view === 'topics' && <CurriculumTopics data={data} onChange={onChange} onPractice={onPractice}/>}
       {view === 'abitur' && <div className="learning-abitur stack"><AbiturTarget data={data} today={today} onChange={onChange} notify={notify} onOpenRecords={() => { setRecordsOpen(true); requestAnimationFrame(() => recordsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }}/><details className="product-details" ref={recordsRef} open={recordsOpen} onToggle={event => setRecordsOpen(event.currentTarget.open)}><summary>Halbjahresnoten und Prüfungsfächer bearbeiten</summary><HessenAbitur data={data} today={today} onChange={onChange} notify={notify}/></details></div>}

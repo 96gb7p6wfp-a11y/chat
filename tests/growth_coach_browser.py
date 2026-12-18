@@ -52,6 +52,8 @@ class GrowthSuite:
     def fixture(self):
         assert self.base
         data=copy.deepcopy(self.base)
+        # Isolate tests that create their own universities from the personal shortlist.
+        data['universityGoals']['goals']=[]
         data['profile'].update({'name':'Isolierter Growth-Test','schoolYear':'Q1','graduationYear':'2028'})
         data['exams']=[
             {'id':'growth-english','subjectId':'english','title':'Englisch Q1 · isolierter Test','date':'2026-10-26','semester':'Q1','topics':[],'format':'written'},
@@ -67,6 +69,7 @@ class GrowthSuite:
         wait_state(page,'data.onboardingCompleted')
         self.base=state(page)
         assert self.base['grades']==[]
+        assert {goal['institutionId'] for goal in self.base['universityGoals']['goals']} == {'ucla','berkeley','ucsd','goethe','mainz'}
         assert [label.strip() for label in page.locator('.bottom-nav button').all_text_contents()]==['Heute','Lernen','Zukunft']
         expect(page.get_by_role('region',name='Dein wichtigster nächster Schritt')).to_be_visible()
         assert page.locator('[data-testid=daily-tasks] .coach-task').count()<=2
@@ -219,11 +222,13 @@ class GrowthSuite:
     def abitur_backward_target_and_what_if(self):
         seed=self.fixture()
         semesters=[]
-        for subject in ['mathematics','physics','german','english','history','politics','computer-science','art']:
+        seed['hessen']['plan']['excludeReligion']=True
+        for subject in ['mathematics','physics','german','english','history','politics','computer-science','art','sport']:
             for term in ['Q1','Q2','Q3','Q4']:
+                if subject in ['art','computer-science'] and term in ['Q3','Q4']: continue
                 semesters.append({'id':f'qa-{subject}-{term}','subjectId':subject,'semester':term,'points':8 if subject=='mathematics' and term=='Q1' else None,'status':'confirmed' if subject=='mathematics' and term=='Q1' else 'scenario','inclusion':'optional','included':True})
         seed['hessen']['semesterResults']=semesters
-        seed['hessen']['examinationSubjects']=[{'slot':index+1,'subjectId':subject,'points':None,'status':'scenario','mode':'written' if index<3 else 'oral'} for index,subject in enumerate(['mathematics','physics','german','english','history'])]
+        seed['hessen']['examinationSubjects']=[{'slot':index+1,'subjectId':subject,'points':None,'status':'scenario','mode':'written' if index<3 else 'oral'} for index,subject in enumerate(['mathematics','physics','politics','german','sport'])]
         page=self.page(seed,dark=True)
         original=copy.deepcopy(state(page)['hessen'])
         navigate(page,'Lernen')
@@ -279,6 +284,45 @@ class GrowthSuite:
         assert sum(task['minutes'] for task in state(page)['tasks'] if task['date']==TODAY and not task.get('skipped'))<=90
         self.shot(page,'05-recovery-exercise')
 
+    def strategy_recalculates(self):
+        for width in [320, 820]:
+            seed=copy.deepcopy(self.base)
+            seed['exams']=[{'id':'qa-de','subjectId':'german','title':'Textanalyse','date':'2026-11-02','semester':'Q1','topics':['Textanalyse'],'format':'written'}]
+            page=self.page(seed,width=width,dark=width==320)
+            focus=page.locator('.strategy-rows button').first
+            expect(focus).to_contain_text('nicht erreichbar')
+            focus.click()
+            expect(page.locator('.exam-targets')).to_contain_text('Unmöglich')
+            page.locator('.exam-strategy summary').click()
+            expect(page.locator('.exam-strategy')).to_contain_text('7,75')
+            no_overflow(page)
+            page.get_by_text('Noten und Gewichtung bearbeiten',exact=True).click()
+            page.get_by_role('dialog').get_by_role('button',name='Erste Note eintragen',exact=True).click()
+            page.get_by_label('Punkte (0–15)',exact=True).fill('12')
+            page.get_by_label('Leistungsart',exact=True).select_option('oral')
+            page.get_by_role('button',name='Note speichern').click()
+            expect(page.get_by_role('dialog')).to_contain_text('Im Kalender nötig 14')
+            close_dialog(page)
+            navigate(page,'Heute')
+            expect(focus).to_contain_text('Mindestens 14')
+            page.locator('.strategy-rows button').nth(1).click()
+            page.get_by_text('Kursprofil & Ergebnisse',exact=True).click()
+            page.get_by_text('Abiturplan öffnen',exact=True).click()
+            course=page.locator('.course-plan')
+            expect(course).to_contain_text('30 GK geplant')
+            course.locator('summary').first.click()
+            course.get_by_label('Religion vollständig ausschließen').check()
+            course.get_by_text('Belegpflicht & Prüfungszulassung').click()
+            course.get_by_label('Kunst Q2 belegt',exact=True).click()
+            expect(page.locator('.hessen-abitur-detail [role=alert]')).to_contain_text('Belegpflicht')
+            course.get_by_label('Kunst Q2 belegt',exact=True).click()
+            no_overflow(page)
+            page.reload(wait_until='networkidle')
+            restored=state(page)
+            assert restored['hessen']['plan']['excludeReligion'] and restored['grades'][0]['points']==12
+            assert not restored['hessen']['semesterResults']
+            self.no_console_errors()
+
     def three_area_mobile_layout(self):
         for width,dark,large in [(320,False,True),(320,True,True),(360,False,False),(375,True,False),(390,False,False),(430,True,False),(768,False,True),(1280,True,False)]:
             page=self.page(self.fixture(),width=width,dark=dark,large=large)
@@ -300,7 +344,7 @@ def main():
     parser.add_argument('--case')
     args=parser.parse_args()
     RESULTS.mkdir(parents=True,exist_ok=True)
-    cases=['first_launch_and_three_primary_areas','university_goal_source_gap_and_next_action','sat_decision_diagnostic_bluebook_and_preparation','abitur_backward_target_and_what_if','grade_setback_creates_specific_recovery','three_area_mobile_layout','no_console_errors']
+    cases=['first_launch_and_three_primary_areas','university_goal_source_gap_and_next_action','sat_decision_diagnostic_bluebook_and_preparation','abitur_backward_target_and_what_if','grade_setback_creates_specific_recovery','strategy_recalculates','three_area_mobile_layout','no_console_errors']
     if args.case and args.case not in cases: parser.error('Unknown case')
     selected=cases if not args.case else ['first_launch_and_three_primary_areas',args.case]
     results=[]

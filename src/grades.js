@@ -68,15 +68,19 @@ export function calculateSubject(data, subjectId, semester) {
   const target = pointValue(subject.target);
   return { ...result, subject, subjectId, records, semester: selectedSemester, periodLabel: selectedSemester || (semester === 'all' ? 'Alle Halbjahre' : records.length ? 'Ohne Halbjahr · Orientierung' : 'Halbjahr offen'), grading, mode: grading.mode, average, target, gap: average !== null && target !== null ? target - average : null, source, complete: source === 'baseline' ? false : result.complete, methodLabel: source === 'baseline' ? 'Undatierte Ausgangswerte · grobe Orientierung' : !selectedSemester && semester !== 'all' && records.length ? 'Ohne Halbjahr · Orientierung' : grading.mode === 'simple' ? 'Einfacher Mittelwert' : grading.mode === 'weighted' ? 'Nach Einzelleistungen gewichtet' : 'Nach Leistungsarten gewichtet', trend: evidenceTrend(records, grading), semesterAverages: SEMESTERS.map(key => { const subset = allRecords.filter(record => record.semester === key); return { semester: key, count: subset.length, ...calculateGradeAverage(subset, grading) }; }), unassignedCount: allRecords.filter(record => !record.semester).length };
 }
-export function getAcademicOverview(data) {
-  const subjects = (data.subjects || []).filter(subject => subject.enabled !== false).map(subject => calculateSubject(data, subject.id));
-  const known = subjects.filter(subject => subject.average !== null);
+export function getAcademicOverview(data, project) {
+  const subjects = (data.subjects || []).filter(subject => subject.enabled !== false).map(subject => {
+    const academic = calculateSubject(data, subject.id);
+    const projection = project?.(subject.id);
+    return { ...academic, projection, current: projection?.current ?? academic.average };
+  });
+  const known = subjects.filter(subject => subject.current !== null);
   const weight = known.reduce((sum, subject) => sum + subject.grading.courseWeight, 0);
-  const average = weight ? known.reduce((sum, subject) => sum + subject.average * subject.grading.courseWeight, 0) / weight : null;
+  const average = weight ? known.reduce((sum, subject) => sum + subject.current * subject.grading.courseWeight, 0) / weight : null;
   const target = pointValue(data.profile?.targetAverage);
   const trends = subjects.filter(subject => subject.trend.difference !== null);
   const trendDifference = trends.length ? mean(trends.map(subject => subject.trend.difference)) : null;
-  return { average, target, gap: average !== null && target !== null ? target - average : null, subjects, subjectCount: known.length, totalSubjects: subjects.length, weighted: known.some(subject => subject.grading.courseWeight !== 1), includesBaselines: known.some(subject => subject.source === 'baseline'), trend: { difference: trendDifference, direction: trendDifference === null ? 'unknown' : Math.abs(trendDifference) < 0.5 ? 'steady' : trendDifference > 0 ? 'up' : 'down' }, label: 'Geschätzter Kursschnitt', disclaimer: 'Keine offizielle Abiturnote. Nur bekannte Kurswerte; unvollständige Gewichtungen und fehlende Fächer bleiben offen.' };
+  return { average, target, gap: average !== null && target !== null ? target - average : null, subjects, subjectCount: known.length, totalSubjects: subjects.length, weighted: known.some(subject => subject.grading.courseWeight !== 1), includesBaselines: known.some(subject => subject.projection?.baseline || subject.source === 'baseline'), trend: { difference: trendDifference, direction: trendDifference === null ? 'unknown' : Math.abs(trendDifference) < 0.5 ? 'steady' : trendDifference > 0 ? 'up' : 'down' }, label: 'Geschätzter Kursschnitt', disclaimer: 'Keine offizielle Abiturnote. Nur bekannte Kurswerte; unvollständige Gewichtungen und fehlende Fächer bleiben offen.' };
 }
 /** All unknown future results share x; explicitly scored future results are fixed what-if assumptions. */
 export function requiredFutureGrades({ records = [], target, future = [], grading: settings = {} } = {}) {

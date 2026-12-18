@@ -1,4 +1,6 @@
 /** Explainable recommendations. Scores order work; they are not grades or admission odds. */
+import { courseRole } from './course-plan.js';
+import { getSemesterProjection } from './semester-grades.js';
 import { calculateSubject } from './grades.js';
 import { lessonBlocks } from './timetable.js';
 import { getIELTSCandidates } from './ielts.js';
@@ -31,7 +33,10 @@ export function getSubjectPriorities(state, date) {
   return (state.subjects || []).filter(subject => subject.enabled !== false).map(subject => {
     const academic = calculateSubject({ ...state, grades: (state.grades || []).filter(grade => grade.date <= date) }, subject.id);
     const confirmedSemester = normalizeHessen(state.hessen).semesterResults.find(result => result.subjectId === subject.id && result.semester === state.profile?.schoolYear && result.status === 'confirmed' && result.points !== null);
-    const current = confirmedSemester?.points ?? (validPoints(academic.average) ? academic.average : null);
+    const role = courseRole(state, subject.id, state.profile?.schoolYear);
+    const projection = role.planned || state.semesterGrading?.configs?.some(row => row.subjectId === subject.id)
+      ? getSemesterProjection(state, subject.id, state.profile?.schoolYear, date) : null;
+    const current = confirmedSemester?.points ?? projection?.current ?? (validPoints(academic.average) ? academic.average : null);
     const importance = getHessenImportance(state, subject.id);
     const assessmentPlan = courseAssessmentPlan(state, subject.id, state.profile?.schoolYear);
     const university = getUniversitySubjectBoost(state, subject.id, date);
@@ -54,7 +59,8 @@ export function getSubjectPriorities(state, date) {
     const difficulty = subject.difficulty !== null && subject.difficulty !== undefined && subject.difficulty !== '' && Number.isFinite(Number(subject.difficulty)) ? Math.max(1, Math.min(5, Number(subject.difficulty))) : 3;
     let score = 48 + gap * 8 + (subject.level === 'LK' ? 8 : 0) + (preferred ? 23 : 0);
     const inclusionBoost = (importance.selectedExam && subject.level !== 'LK' ? 6 : 0) + Math.min(4, importance.mandatoryCount);
-    const insufficient = current !== null && current < 5;
+    const insufficient = (current !== null && current < 5) || (projection?.forecast != null && projection.forecast < 5);
+    if (role.planned) score += role.mandatory ? 7 : role.requiredAttendance ? 3 : 0;
     score += inclusionBoost + (insufficient ? 12 : 0) + university.boost;
     score += trend !== null && trend <= -1 ? Math.min(16, -trend * 4) : 0;
     score += sincePractice !== null ? Math.min(12, Math.max(0, sincePractice - 3) * 2) : 0;

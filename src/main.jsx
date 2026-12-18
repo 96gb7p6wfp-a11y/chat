@@ -8,6 +8,7 @@ import { subjectLabel, categoryLabel } from './i18n.js';
 import { loadData, MAX_BACKUP_BYTES, parseBackup, saveData, serializeBackup, STORAGE_KEY } from './storage.js';
 import LearningHub from './components/LearningHub.jsx';
 import FutureHub from './components/FutureHub.jsx';
+import { upgradeStrategy } from './strategy.js';
 import Onboarding from './components/Onboarding.jsx';
 import SchoolImport from './components/SchoolImport.jsx';
 import { StudyDialog, StudyDock, StudyLauncher, StudySaved } from './components/StudyTimer.jsx';
@@ -56,7 +57,7 @@ function App() {
   const [clock, setClock] = useState(() => new Date());
   const today = localDateKey(clock);
   const [boot] = useState(() => loadData(browserStorage(), today));
-  const [data, setData] = useState(() => ensureDailyPlan(boot.data, today));
+  const [data, setData] = useState(() => ensureDailyPlan(upgradeStrategy(boot.data), today));
   const [tab, setTab] = useState(activeTab);
   const [routeEpoch,setRouteEpoch] = useState(0);
   const [profileSection, setProfileSection] = useState('Goals');
@@ -116,7 +117,7 @@ function App() {
     try { if (file.size > MAX_BACKUP_BYTES) {notify('Wähle eine Sicherung unter 20 MB.');event.target.value = '';return;} const next = parseBackup(await file.text(),today); setModal({type:'import',data:next}); } catch { notify('Diese Sicherung konnte nicht geöffnet werden. Dein aktueller Plan bleibt erhalten.'); }
     event.target.value = '';
   }
-  function restoreBackup() { const next = ensureDailyPlan(modal.data,today); const result = saveData(next,browserStorage()); if (!result.ok) { notify(result.error || 'Die Wiederherstellung konnte nicht gespeichert werden. Dein aktueller Plan bleibt erhalten.'); return; } setCanPersist(true); setData(next); setStorageMessage(''); setRecoveryNotice(''); setModal(null); setSetupOpen(false); notify('Sicherung wiederhergestellt.'); }
+  function restoreBackup() { const next = ensureDailyPlan(upgradeStrategy(modal.data),today); const result = saveData(next,browserStorage()); if (!result.ok) { notify(result.error || 'Die Wiederherstellung konnte nicht gespeichert werden. Dein aktueller Plan bleibt erhalten.'); return; } setCanPersist(true); setData(next); setStorageMessage(''); setRecoveryNotice(''); setModal(null); setSetupOpen(false); notify('Sicherung wiederhergestellt.'); }
   function showPlan(view = 'week') { const next=typeof view==='string'?view:'week'; if(next==='roadmap'){openFuture('roadmap');return;}setPlanView(next);setProgressSubjectId('');navigate('learn'); }
   function skipToday(task) { update(current => skipTask(current.study?.active?.taskId === task.id ? finishStudy(current,new Date()) : current,task.id));setModal(null);notify('Für heute ausgelassen. Dein Lernplan ist angepasst.'); }
   function showLinkedGoal(task) { setPlanPathway(task.roadmapItemId?.startsWith('Germany-')?'Germany':'USA');setModal(null);openFuture('roadmap'); }
@@ -154,7 +155,7 @@ function App() {
         onTime={() => setModal({type:'time'})} onAdd={() => setModal({type:'addTask'})}
         onPlan={showPlan} onProgress={openProgress} onProfile={openProfile}
         onFuture={openFuture} onPurpose={() => setModal({type:'purpose'})} onChooseDay={chooseDay}/>}
-      {tab === 'learn' && <LearningHub onOpenFuture={openFuture} key={`${planView}-${progressSubjectId}-${routeEpoch}`} data={data} today={today} initialView={planView} initialSubjectId={progressSubjectId} onChange={update} notify={notify} onPractice={practiceTopic} onSelectDay={chooseDay} onOpenProfile={openProfile} onOpenTask={task=>setModal({type:'task',id:task.id})} onOpenSchoolImport={(section='overview')=>setModal({type:'schoolImport',section})}/>}
+      {tab === 'learn' && <LearningHub onEditGrades={openProgress} onOpenFuture={openFuture} key={`${planView}-${progressSubjectId}-${routeEpoch}`} data={data} today={today} initialView={planView} initialSubjectId={progressSubjectId} onChange={update} notify={notify} onPractice={practiceTopic} onSelectDay={chooseDay} onOpenProfile={openProfile} onOpenTask={task=>setModal({type:'task',id:task.id})} onOpenSchoolImport={(section='overview')=>setModal({type:'schoolImport',section})}/>}
       {tab === 'future' && <FutureHub key={`${futureView}-${profileSection}-${futureTest}-${routeEpoch}`} initialView={futureView} initialSection={profileSection} initialTest={futureTest} initialPathway={planPathway||data.profile.pathways[0]} data={data} today={today} onChange={update} notify={notify} onLearn={learnSubject} onApplyAbiturTarget={applyUniversityAbiturTarget} onPractice={practiceTopic} onSelectDay={chooseDay} onOpenTask={task=>setModal({type:'task',id:task.id})} onOpenProfile={openProfile} onOpenProgress={openProgress} onOpenSchedule={()=>showPlan('schedule')} onOpenSchoolImport={(section='overview')=>setModal({type:'schoolImport',section})} onRestartSetup={()=>setSetupOpen(true)} onExport={exportData} onImport={()=>importRef.current?.click()}/>}
 
     </main>

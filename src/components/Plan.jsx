@@ -12,6 +12,7 @@ import { subjectLabel } from '../i18n.js';
 import { getGuidedSession } from '../guided-learning.js';
 import './plan.css';
 import { CONFIRMED_Q1_EXAMS, SCHOOL_IMPORT_ID } from '../school-import.js';
+import ExamStrategy from './ExamStrategy.jsx';
 import ExamRecovery from './ExamRecovery.jsx';
 import { getExamReflection } from '../recovery.js';
 import CurriculumTopics from './CurriculumTopics.jsx';
@@ -154,7 +155,7 @@ function ActivityForm({ activity, today, onSave, onClose }) {
   </form></Modal>;
 }
 
-export default function Plan({ onPractice, data, today, onChange, notify, onSelectDay, onOpenProfile, initialView = 'week', initialPathway, onOpenSchoolImport, onOpenTask, embedded = false, onViewChange }) {
+export default function Plan({ onEditGrades, onPractice, data, today, onChange, notify, onSelectDay, onOpenProfile, initialView = 'week', initialPathway, onOpenSchoolImport, onOpenTask, embedded = false, onViewChange }) {
   const [tab, setTab] = useState(initialView);
   const [week, setWeek] = useState(startOfWeek(today));
   const [selectedDay, setSelectedDay] = useState(today);
@@ -168,7 +169,7 @@ export default function Plan({ onPractice, data, today, onChange, notify, onSele
   useEffect(() => { setTab(initialView); }, [initialView]);
   useEffect(() => { if (embedded) onViewChange?.(tab); }, [tab, embedded, onViewChange]);
   useEffect(() => { if (initialPathway) setCountry(initialPathway); }, [initialPathway]);
-  const exams = [...data.exams].sort((a, b) => a.date.localeCompare(b.date));
+  const exams = [...data.exams].sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date));
   const importedExamCount = exams.filter(exam => exam.importKey?.startsWith(`${SCHOOL_IMPORT_ID}-exam-`)).length;
   const days = Array.from({ length: 7 }, (_, index) => shiftDate(week, index));
   const preview = getDailyPlan(data, selectedDay, today);
@@ -238,6 +239,7 @@ export default function Plan({ onPractice, data, today, onChange, notify, onSele
       {exams.map(exam => { const subject = data.subjects.find(item => item.id === exam.subjectId); const { stages, scheduled, next, topics } = examPreparation(data, exam, today); const isPast = exam.date < today; const pending = stages.filter(stage => !stage.completed).length; return <section className={`card exam-card ${isPast ? 'exam-past' : ''}`} key={exam.id}>
         <div className="exam-card-heading"><div className="grow"><span className="exam-subject-label"><CalendarDays size={14} aria-hidden="true" />{subjectLabel(subject)}{subject?.level === 'LK' ? ' · LK' : ''}</span><h2>{exam.title}</h2><p className="muted small">{formatDate(exam.date, { weekday: 'short', month: 'long', day: 'numeric' })}{exam.time ? ` · ${exam.time}` : ''}{exam.room ? ` · ${exam.room}` : ''}</p></div><span className="exam-countdown">{countdownLabel(today, exam.date)}</span></div>
         {!isPast && <p className="exam-next-action"><span>{!topics.length ? 'Themen noch offen' : scheduled ? 'Heute' : 'Nächster Schritt'}</span><strong>{!topics.length ? 'Prüfungsthemen mit deinem Kurs abgleichen' : scheduled?.objective || scheduled?.title || next?.title || 'Vorbereitung abgeschlossen – leicht wiederholen'}</strong>{(scheduled || next) && topics.length > 0 && <span>{scheduled?.minutes || next?.remainingMinutes || next?.minutes} min</span>}</p>}
+        {!isPast && <ExamStrategy data={data} exam={exam} today={today} stages={stages} onEditGrades={onEditGrades && (() => onEditGrades(exam.subjectId))}/>}
         <div className="exam-card-actions"><Button variant="secondary" onClick={() => setModal({ type: exam.date <= today ? 'recovery' : 'preparation', exam })}>{exam.date <= today ? getExamReflection(data, exam.id)?.mood ? 'Nachbesprechung öffnen' : 'Wie lief deine Klausur?' : 'Vorbereitung öffnen'} <ArrowRight size={15} /></Button><button className="icon-button" aria-label={`${exam.title} bearbeiten`} onClick={() => setModal({ type: 'exam', exam })}><Edit3 size={17} /></button><button className="icon-button" aria-label={`${exam.title} löschen`} onClick={() => setDeleteExamId(exam.id)}><Trash2 size={17} /></button></div>
         <details className="revision-details"><summary>Vorbereitungsplan{isPast ? ' · vergangene Prüfung' : ` · ${pending} Bausteine offen`}</summary><p className="field-help">Zieltermine für deine Vorbereitung. Der Tagesplan verteilt die Arbeit nach verfügbarer Zeit.{!topics.length ? ' Vorläufig, bis deine Themen feststehen.' : ''}</p><RevisionTimeline stages={stages} />{!stages.length && <p className="muted">Noch keine Vorbereitungsschritte vorhanden.</p>}</details>
       </section>; })}

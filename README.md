@@ -30,8 +30,11 @@ about known school hours or actual free time.
 
 ## University goals and reliable requirements
 
-Choose UCL, UCLA, UC Berkeley or a custom university, programme, country, entry
-year and priority. UCL and UCLA are separate institutions. Multiple UK, US and
+The editable shortlist starts with UCLA, UC Berkeley, UC San Diego, Goethe
+Universität Frankfurt and Hochschule Mainz. Programmes and the entry year are
+planning choices. The US comparison uses a €50,000 annual budget and a
+user-entered exchange rate. Costs, funding and deadlines retain their source
+years. UCL and custom institutions are also available. UCL and UCLA are separate institutions. Multiple UK, US and
 German goals can remain active together.
 
 Requirements retain an official source URL, institution, programme, entry year,
@@ -71,12 +74,21 @@ remaining assessments when the selected data and assumptions are sufficient.
 Scenarios expose written/oral contributions, best achievable outcomes and
 impossible targets. Hypothetical results never become actual grades.
 
+**Lernen → Prüfungen** links calendar slots to the same live semester model as
+the grade view. The Q1 German and Religion inputs have no dates. They stay
+separate from the grade ledger and yield to dated evidence of the same kind.
+Multiple open examinations show the required weighted mean and a conditional
+lower bound. The study recommendation adapts to progress and available time.
+
 **Lernen → Abiturziel** works backward from a target grade or total points using
 selected 8 LK semester results weighted twice, 24 GK results weighted once and
 five examinations weighted fourfold. Confirmed results stay fixed; Q1–Q4,
 subject targets and reversible what-if overrides show alternative outcomes.
 The official OAVO Annex 10b conversion and published 2028 written examination
-schedule have been checked against current official sources. Arithmetic does
+schedule have been checked against official sources. The GMB plan compares
+eligible course subsets for the 2028 cohort. Use the profile editor to
+confirm prerequisites, adjust the terms, exclude Religion or return to manual
+selection. Existing manually selected rows retain manual mode. Arithmetic does
 not certify that a particular course selection is legally eligible or passed:
 attendance, missing course metadata and special cases still require school
 confirmation. See [Hessen source status](docs/hessen-2028.md).

@@ -15,8 +15,9 @@ export default defineConfig({
       output: { manualChunks: id => {
         if (id.includes('/node_modules/')) return 'vendor';
         if (/\/src\/(?:practice-bank|exercises|tutor)\.js$/.test(id)) return 'practice';
-        if (/\/src\/(?:hessen|curriculum|semester-grades|grades|recommendations)\.js$/.test(id)) return 'academics';
+        if (/\/src\/(?:hessen|curriculum|semester-grades|grades|course-plan)\.js$/.test(id)) return 'academics';
         if (/\/src\/roadmap\.js$/.test(id)) return 'roadmap';
+        if (/\/src\/(?:coach|exam-strategy|strategy|recommendations|abitur-target)\.js$/.test(id)) return 'strategy';
       } },
     },
   },

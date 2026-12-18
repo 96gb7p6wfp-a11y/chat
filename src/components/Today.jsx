@@ -7,7 +7,8 @@ import { subjectLabel, categoryLabel, pointLabel } from '../i18n.js';
 import { Button, EmptyState, Modal, formatDate, formatMinutes } from './UI.jsx';
 import ExamRecovery from './ExamRecovery.jsx';
 import { getExamReflection } from '../recovery.js';
-import { getUniversityGoalDeadlines } from '../university-goals.js';
+import { abiturStatus, examFocus } from '../strategy.js';
+import { getUniversityGoalSummary, getUniversityGoalDeadlines } from '../university-goals.js';
 import './today.css';
 import './action-home.css';
 
@@ -57,9 +58,12 @@ export default function Today({ data, today, date, plan, onChange, onOpenTask, o
   const skipped = data.tasks.filter(task => task.date === date && task.skipped);
   const displayed = history ? tasks : pending;
   const priorities = getSubjectPriorities(data, date), priority = priorities[0];
-  const goals = (data.universityGoals?.goals || []).filter(goal => goal.active !== false).sort((a,b) => ({high:0,normal:1,low:2}[a.priority] ?? 1) - ({high:0,normal:1,low:2}[b.priority] ?? 1));
-  const goal = goals[0];
-  const goalName = goal ? `${({ucl:'UCL',ucla:'UCLA',berkeley:'UC Berkeley'}[goal.institutionId] || goal.name)} · ${goal.programme}` : `Abitur ${data.profile.graduationYear || '2028'}`;
+  const university = getUniversityGoalSummary(data, date);
+  const goalName = university.primary ? university.destination : `Abitur ${data.profile.graduationYear || '2028'}`;
+  const focus = !history && examFocus(data, date);
+  const focusSubject = focus && subjectLabel(data.subjects.find(item => item.id === focus.exam.subjectId));
+  const mainReason = primary && primary.examId && primary.examId === focus?.exam.id
+    ? focus.action : primary && taskReason(data,primary,date,priorities);
   const upcoming = [...getUpcomingEvents(data, date),...getUniversityGoalDeadlines(data,date)].filter(event => event.date >= date && event.status !== 'completed').sort((a,b)=>a.date.localeCompare(b.date));
   const nextEvent = upcoming[0];
   const nextSubject = nextEvent && data.subjects.find(subject => subject.id === nextEvent.subjectId);
@@ -80,10 +84,17 @@ export default function Today({ data, today, date, plan, onChange, onOpenTask, o
     {date !== today && <button className="text-button" onClick={() => onChooseDay(today)}>Zurück zu heute <ArrowRight size={14}/></button>}
     <section className="next-action" aria-label="Dein wichtigster nächster Schritt">
       <button className="destination-link" onClick={() => onFuture?.('goals')}><GraduationCap size={15}/><span>{goalName}</span><ChevronRight size={13}/></button>
-      <p className="action-motivation">{noTime ? 'Erholung hat ihren Platz.' : primary ? 'Ein klarer Schritt. Dann der nächste.' : 'Für heute ist genug geschafft.'}</p>
-      {primary ? <><span className="eyebrow">JETZT WICHTIG · {view.subject}</span><h2>{view.title}</h2><p className="action-why">{taskReason(data,primary,date,priorities)}</p><Button className="action-start" onClick={() => onOpenTask(primary)} aria-label={`Lernaufgabe öffnen: ${primary.title}`}>{history || preview ? 'Lernschritte ansehen' : 'Starten'} · {primary.minutes} Min.<ArrowRight size={17}/></Button></> : <><h2>{history ? 'Dein gespeicherter Tag' : noTime ? 'Heute bleibt frei.' : 'Dein Plan ist erledigt.'}</h2><button className="text-button" onClick={onTime}>Lernzeit anpassen <Clock3 size={14}/></button></>}
+      <p className="action-motivation">{noTime ? 'Erholung hat ihren Platz.' : primary ? `${formatMinutes(plan.availableMinutes)} im Tagesplan` : 'Für heute ist genug geschafft.'}</p>
+      {primary ? <><span className="eyebrow">JETZT WICHTIG · {view.subject}</span><h2>{view.title}</h2><p className="action-why">{mainReason}</p><Button className="action-start" onClick={() => onOpenTask(primary)} aria-label={`Lernaufgabe öffnen: ${primary.title}`}>{history || preview ? 'Lernschritte ansehen' : 'Starten'} · {primary.minutes} Min.<ArrowRight size={17}/></Button></> : <><h2>{history ? 'Dein gespeicherter Tag' : noTime ? 'Heute bleibt frei.' : 'Dein Plan ist erledigt.'}</h2><button className="text-button" onClick={onTime}>Lernzeit anpassen <Clock3 size={14}/></button></>}
     </section>
-    {nextEvent && <button className="next-deadline" onClick={() => nextEvent.source === 'university' ? onFuture?.('goals') : onPlan(nextEvent.source === 'exam' ? 'exams' : 'events')}><CalendarDays size={18}/><span><small>{nextEvent.source === 'exam' ? 'NÄCHSTE KLAUSUR' : 'NÄCHSTER TERMIN'}</small><strong>{nextSubject ? subjectLabel(nextSubject) : nextEvent.title}</strong></span><span className="next-deadline-date">{countdown(nextEvent.daysUntil)}<small>{formatDate(nextEvent.date)}</small></span><ChevronRight size={15}/></button>}
+    {!history && <section className="strategy-rows" aria-label="Prüfungsfokus und Ziele">
+      <button onClick={() => onPlan('exams')}><CalendarDays size={17}/><span><small>Prüfungsfokus{focus ? ` · ${countdown(focus.days)}` : ''}</small>
+        <strong>{focus ? `${focusSubject} · Ziel ${focus.realistic} P.` : 'Nächste Prüfung eintragen'}</strong>
+        {focus && <span>{focus.required.status === 'impossible' ? 'Fachziel im Modell nicht erreichbar' : focus.required.minimumWholePoints != null ? focus.required.mean ? `Ø ${focus.required.requiredScore.toLocaleString('de-DE',{maximumFractionDigits:4})} P. für das Fachziel` : `Mindestens ${focus.required.minimumWholePoints} P. für das Fachziel` : 'Mindestpunktzahl offen'}{focus.risk && ' · Unterkursrisiko'}</span>}</span><ChevronRight size={15}/></button>
+      <button onClick={() => onPlan('abitur')}><Target size={17}/><span><small>Abitur {data.profile.graduationYear}</small><strong>{abiturStatus(data,date)}</strong></span><ChevronRight size={15}/></button>
+      <button onClick={() => onFuture?.('goals')}><GraduationCap size={17}/><span><small>Studium · {university.goals.length} Ziele</small><strong>{university.gap}</strong></span><ChevronRight size={15}/></button>
+    </section>}
+    {nextEvent && (!focus || nextEvent.source !== 'exam' || nextEvent.sourceId !== focus.exam.id) && <button className="next-deadline" onClick={() => nextEvent.source === 'university' ? onFuture?.('goals') : onPlan(nextEvent.source === 'exam' ? 'exams' : 'events')}><CalendarDays size={18}/><span><small>{nextEvent.source === 'exam' ? 'NÄCHSTE KLAUSUR' : 'NÄCHSTER TERMIN'}</small><strong>{nextSubject ? subjectLabel(nextSubject) : nextEvent.title}</strong></span><span className="next-deadline-date">{countdown(nextEvent.daysUntil)}<small>{formatDate(nextEvent.date)}</small></span><ChevronRight size={15}/></button>}
     <section className="coach-priorities" aria-label="Deine weiteren Prioritäten"><div className="task-list-heading"><h2>{history ? 'Deine Schritte' : 'Danach'}</h2><span>{complete} / {tasks.length}</span></div><div className="daily-tasks" data-testid="daily-tasks">{displayed.slice(history ? 0 : 1, history ? 3 : 3).map(renderTask)}</div>
       <div className="today-completion" role="progressbar" aria-label="Heutige Aufgaben" aria-valuemin={0} aria-valuemax={Math.max(1,tasks.length)} aria-valuenow={complete}><span style={{width:`${tasks.length ? complete/tasks.length*100 : 0}%`}}/></div>
       <details className="quiet-details full-day"><summary>Tagesplan & Verlauf <span>{formatMinutes(plan.availableMinutes)} verfügbar</span></summary><div className="stack compact">{(history ? tasks.slice(3) : [...pending.slice(3),...tasks.filter(task => task.completed)]).map(renderTask)}{primary && <button className="text-button" disabled={preview} onClick={() => onComplete(primary)}>Wichtigsten Schritt als erledigt markieren <Check size={15}/></button>}<div className="row wrap"><button className="text-button" onClick={onTime}>Lernzeit ändern</button><button className="text-button" onClick={onAdd}>Eigene Aufgabe</button><button className="text-button" onClick={onProgress}>Fortschritt ansehen</button></div>{priority && <button className="text-button" onClick={() => onProgress(priority.subjectId)}>{subjectLabel(data.subjects.find(subject => subject.id === priority.subjectId))}: Ziel berechnen <ChevronRight size={14}/></button>}{recentExam && onChange && <button className="text-button" onClick={() => setReflectionExamId(recentExam.id)}>Klausur nachbesprechen <ArrowRight size={14}/></button>}<p className="field-help">{plan.adjustment}</p>{skipped.length > 0 && <details className="quiet-details"><summary>Für später gespeichert ({skipped.length})</summary><p className="field-help">Deine Entwürfe bleiben erhalten.</p>{skipped.map(task => <button className="saved-task-row" key={task.id} onClick={() => onOpenTask(task)}>{task.title}<ChevronRight size={15}/></button>)}</details>}</div></details>
