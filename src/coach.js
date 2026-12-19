@@ -12,6 +12,8 @@ import { normalizeLessons, lessonBlocks } from './timetable.js';
 import { normalizeIELTS, getIELTSCandidates, getIELTSSummary } from './ielts.js';
 import { normalizeSAT, getSATCandidates, getSATSummary } from './sat.js';
 import { normalizeLearning, getLearningReviews, getTaskLearningMetadata } from './guided-learning.js';
+import { admissionsPlan } from './admissions.js';
+import { examFocus } from './strategy.js';
 import { getExamStrategy } from './exam-strategy.js';
 import { normalizeHessen } from './hessen.js';
 import { normalizeCurriculum, getCurrentLearningTopics } from './curriculum.js';
@@ -144,7 +146,10 @@ function normalTask(task) {
 function normalActivity(activity) {
   if (!activity || !text(activity.id, 150) || !text(activity.name, 300)) return null;
   return { id: text(activity.id, 150), name: text(activity.name, 300), type: text(activity.type, 100) || 'Project', startDate: isDateKey(activity.startDate) ? activity.startDate : '', endDate: isDateKey(activity.endDate) && (!isDateKey(activity.startDate) || activity.endDate >= activity.startDate) ? activity.endDate : '', updatedDate: isDateKey(activity.updatedDate) ? activity.updatedDate : '', hoursPerWeek: number(activity.hoursPerWeek, null, 0, 168), weeksPerYear: number(activity.weeksPerYear, null, 0, 52) === null ? null : integer(activity.weeksPerYear, null, 0, 52), description: text(activity.description, 4000), responsibilities: text(activity.responsibilities, 4000), achievements: text(activity.achievements, 4000), impact: text(activity.impact, 2000), notes: text(activity.notes, 4000),
-    evidenceStatus: ['planned', 'self-reported', 'verified'].includes(activity.evidenceStatus) ? activity.evidenceStatus : 'self-reported', projectUrl: safeURL(activity.projectUrl), evidence: uniqueRecords(activity.evidence, record => record && text(record.id, 150) ? { id: text(record.id, 150), label: text(record.label, 300), url: safeURL(record.url), note: text(record.note, 2000), verifiedDate: isDateKey(record.verifiedDate) ? record.verifiedDate : '' } : null) };
+    evidenceStatus: ['planned', 'self-reported', 'verified'].includes(activity.evidenceStatus) ? activity.evidenceStatus : 'self-reported', projectUrl: safeURL(activity.projectUrl), evidence: uniqueRecords(activity.evidence, record => record && text(record.id, 150) ? { id: text(record.id, 150), label: text(record.label, 300), url: safeURL(record.url), note: text(record.note, 2000), ...(record.date !== undefined && { date:isDateKey(record.date) ? record.date : '' }),
+      ...(record.hours !== undefined && { hours:number(record.hours,null,0,1000) }),
+      ...(record.role !== undefined && { role:text(record.role,500) }),
+      verifiedDate: isDateKey(record.verifiedDate) ? record.verifiedDate : '' } : null) };
 }
 function safeURL(value) {
   const url = text(value, 1200);
@@ -493,6 +498,33 @@ function weeklyLoad(state, date, availableMinutes) {
 function candidate(key, title, category, minutes, score, reason, extra = {}) {
   return { key, category, minutes, score, priority: score >= 80 ? 'high' : score >= 40 ? 'medium' : 'low', ...extra, title: text(title, 300), reason: text(reason, 1200), steps: words(extra.steps, 12), resource: text(extra.resource, 1000) };
 }
+function admissionsCandidate(state, date, priorities) {
+  const available = weeklyLoad(state, date, getAvailability(state, date).availableMinutes).budget;
+  const fixed = state.tasks.filter(t => t.date === date && !t.skipped && (t.completed || t.origin === 'custom' ||
+    t.id === state.study?.active?.taskId || t.notes?.trim() || t.selfReview?.length || hasTutorWork(state,t)));
+  const minutes = Math.max(0, available - fixed.reduce((sum,t) => sum + t.minutes, 0));
+  return admissionsPlan(state,date,{ priorities, exam:examFocus(state,date), minutes });
+}
+
+// The allocator can rearrange generated work. Once placed, Future must count
+// those same sessions as occupied and only reuse the matching study block.
+export function getAdmissionsCoach(state, date) {
+  const plan=admissionsCandidate(state,date,getSubjectPriorities(state,date));
+  if (!plan.action) return plan;
+  const day=state.tasks.filter(t=>t.date===date && !t.skipped);
+  const assigned=day.find(t=>!t.completed && (plan.action.subjectId
+    ? t.subjectId===plan.action.subjectId && !t.ieltsSkill && !t.satSkill
+    : t.roadmapStepId===plan.action.taskKey));
+  const budget=weeklyLoad(state,date,getAvailability(state,date).availableMinutes).budget;
+  const free=budget-day.reduce((sum,t)=>sum+t.minutes,0);
+  if (assigned) {
+    plan.action.minutes=assigned.minutes;
+    plan.paused=false;
+  } else if (free<plan.action.minutes || day.length>=5) plan.paused=true;
+  if (plan.paused && !plan.action.urgent) plan.route.horizons.at(-1)[1]='Kein zusätzlicher Block. Nutze das nächste freie Lernfenster.';
+  return plan;
+}
+
 function makeCandidates(state, date) {
   const candidates = [];
   const subjectPriorities = new Map(getSubjectPriorities(state, date).map(item => [item.subjectId, item]));
@@ -601,7 +633,9 @@ function makeCandidates(state, date) {
       resource: typeof item.resource === 'string' ? item.resource : item.resource?.url || '',
     }));
   }
-  for (const item of getUniversityGoalCandidates(priorCompletionState, date)) {
+  const admissions = state.universityGoals?.goals.some(goal => goal.active)
+    ? admissionsCandidate(state, date, [...subjectPriorities.values()]) : null;
+  for (const item of getUniversityGoalCandidates(priorCompletionState, date, admissions)) {
     candidates.push(candidate(item.key, item.title, item.category, item.minutes, item.score, item.reason, item));
   }
   for (const review of getLearningReviews(state, date).slice(0, 2)) {
@@ -616,6 +650,7 @@ function makeCandidates(state, date) {
   const priorities = getRoadmapPriorities(priorCompletionState, date);
   const seenActions = new Set();
   for (const milestone of priorities) {
+    if (admissions && ['university','activity'].includes(milestone.category)) continue;
     const action = milestone.nextStep;
     if (milestone.category === 'academics' && graduated) continue;
     if (milestone.category === 'academics' && !state.subjects.some(subject => subject.enabled)) continue;
@@ -636,7 +671,7 @@ function makeCandidates(state, date) {
   const lastActivityCompletion = recentActivities.at(-1);
   const update = state.activities.filter(activity => (!activity.updatedDate || daysBetween(activity.updatedDate, date) >= 7) && (!activity.endDate || daysBetween(activity.endDate, date) <= 30))
     .sort((a, b) => (a.updatedDate || '').localeCompare(b.updatedDate || '') || a.id.localeCompare(b.id))[0];
-  if (update && (!lastActivityCompletion || daysBetween(lastActivityCompletion, date) >= 7)) {
+  if (!admissions && update && (!lastActivityCompletion || daysBetween(lastActivityCompletion, date) >= 7)) {
     candidates.push(candidate(`activity-impact-${update.id}`, `${update.name}: einen konkreten Beitrag festhalten`, 'activity', 15, update.impact ? 40 : 58,
       'Ein gelegentlicher Erfahrungsrückblick hält dein Bewerbungsprofil aktuell. Erfasse echte Verantwortung, Ergebnisse und Belege.',
       { goalId: 'activities', roadmapItemId: documentationMilestone?.id || '', linkedGoal: documentationMilestone ? `${documentationMilestone.pathway} · ${documentationMilestone.title}` : 'Ein ehrliches, langfristiges Bewerbungsprofil aufbauen', steps: ['Notiere, was du seit der letzten Aktualisierung selbst gemacht hast.', 'Aktualisiere tatsächliche Daten, Verantwortung, Ergebnisse und Wirkung unter Aktivitäten.'] }));
@@ -751,6 +786,8 @@ export function ensureDailyPlan(state, date, referenceDate = date) {
   // Make the first two actions the most urgent, then keep breadth where urgency allows.
   for (const item of candidates) {
     if (picked.length >= remainingCount || budget < 5) break;
+    const coachStep = item.roadmapStepId?.startsWith('coach-');
+    if (coachStep && (budget < item.minutes || [...retained, ...picked].some(t => ['university','activity'].includes(t.category)))) continue;
     if ((item.ieltsSkill || item.satSkill) && [...retained, ...picked].some(task => task.ieltsSkill || task.satSkill)) continue;
     if (picked.length >= 2 && item.score < 140 && picked.some(task => task.category === item.category) && candidates.some(other => !picked.includes(other) && other.score >= 40 && !picked.some(task => task.category === other.category))) continue;
     const slotsLeft = remainingCount - picked.length;
@@ -759,9 +796,9 @@ export function ensureDailyPlan(state, date, referenceDate = date) {
     // timetable allowance or adding an unbounded list of new actions.
     const deeperSession = load.budget >= 150 && !item.roadmapAction && !item.revisionStage && !item.eventStage && !item.ieltsSkill && !item.satSkill;
     const baseMinutes = deeperSession ? Math.min(item.category === 'academics' ? 60 : item.category === 'language' ? 45 : 30, Math.ceil(item.minutes * (item.category === 'academics' ? 2.4 : 2))) : item.minutes;
-    const requestedMinutes = load.effort === 'more' && !item.ieltsSkill && !item.satSkill ? Math.ceil(baseMinutes * 1.2) : baseMinutes;
+    const requestedMinutes = load.effort === 'more' && !coachStep && !item.ieltsSkill && !item.satSkill ? Math.ceil(baseMinutes * 1.2) : baseMinutes;
     if (item.satSkill === 'full' && (budget < 144 || !placeTasks([...retained, ...picked, { ...item, minutes: 144 }], availability.freeWindows).at(-1)?.sessions.some(session => clockMinutes(session.end) - clockMinutes(session.start) >= 144))) continue;
-    const minutes = item.satSkill === 'full' ? 144 : Math.min(requestedMinutes, budget - reserved);
+    const minutes = item.satSkill === 'full' ? 144 : coachStep ? requestedMinutes : Math.min(requestedMinutes, budget - reserved);
     if (minutes < 5) continue;
     picked.push({ ...item, requestedMinutes, minutes });
     budget -= minutes;
@@ -816,7 +853,7 @@ function planSignature(state, date) {
     testPlans: (testPlans || []).map(({ id, name, status, targetDate, targetScore }) => ({ id, name, status, targetDate, targetScore })),
   };
   const input = canonicalJSON({
-    engineVersion: 13, date, schoolPlan: state.hessen?.plan, courseSettings: state.hessen?.courseSettings, semesterGrading: state.semesterGrading,
+    engineVersion: 14, date, schoolPlan: state.hessen?.plan, courseSettings: state.hessen?.courseSettings, semesterGrading: state.semesterGrading,
     missed: state.tasks.filter(t => t.examId && !t.completed && (t.date < date || (t.date === date && t.skipped))).map(t => t.id), profile: planningProfile, subjects: state.subjects.map(({ forecast, ...subject }) => subject), grades: state.grades, exams: state.exams, ielts: normalizeIELTS(state.ielts), sat: normalizeSAT(state.sat), learning: { attempts: normalizeLearning(state.learning).attempts },
     universityGoals: normalizeUniversityGoals(state.universityGoals), testJourneyDecision: state.testJourney?.sat?.prepareAnyway === true, testDiagnostics: Object.fromEntries(['sat','ielts'].map(test => [test, { diagnostics: (state.testJourney?.[test]?.diagnostics || []).map(({id,date,checks,answers}) => ({id,date,checks,answered: Object.keys(answers || {}).filter(key => answers[key]?.trim())})), skillConfidence: state.testJourney?.[test]?.skillConfidence }])),
     curriculum: normalizeCurriculum(state.curriculum), recovery: normalizeRecovery(state.recovery),

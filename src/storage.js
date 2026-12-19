@@ -287,6 +287,9 @@ function validateCurrent(value) {
       text(evidence.label, `${evidencePath}.label`, { max: 300 });
       webAddress(evidence.url, `${evidencePath}.url`, 1200);
       text(evidence.note, `${evidencePath}.note`, { max: 2000 });
+      date(evidence.date, `${evidencePath}.date`, { optional:true });
+      number(evidence.hours, `${evidencePath}.hours`, 0, 1000);
+      text(evidence.role, `${evidencePath}.role`, { max:500 });
       date(evidence.verifiedDate, `${evidencePath}.verifiedDate`, { optional: true });
     }, { optional: true, max: 100 });
   });
