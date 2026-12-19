@@ -2,3 +2,17 @@
 @media(max-width:359px){.hessen-blocks{gap:12px}.hessen-blocks>div>strong{font-size:1.25rem}.hessen-timeline{gap:5px}.hessen-timeline>button{padding-inline:2px}.hessen-total>strong{font-size:2.35rem}.hessen-subject-result>summary{gap:8px}.hessen-semester-points{max-width:4rem}}
 @media(prefers-reduced-motion:reduce){.hessen-subject-result summary>svg{transition:none}}
 .hessen-course-requirements>summary>strong{font-size:.8rem;font-weight:550;min-width:0;overflow-wrap:anywhere;flex:1}.hessen-course-requirements>summary>span{flex:0 1 7rem;font-size:.64rem;line-height:1.5;min-width:0}
+
+.course-plan { font-size:.84rem; min-width:0 }
+.course-plan .term-line { display:grid; grid-template-columns:minmax(0,1fr) repeat(4, minmax(36px,44px)); align-items:center; gap:4px }
+.term-line span { overflow-wrap:anywhere; font-size:.75rem }
+.term-line button { min-height:44px; border:1px solid var(--line); border-radius:10px; color:var(--muted); font-size:.74rem }
+.term-line button[aria-pressed=true] { color:var(--ink); background:color-mix(in srgb,var(--ink) 10%,transparent); font-weight:650 }
+.course-plan .product-details > div { padding-top:12px }
+.course-plan a { text-decoration:underline }
+.hessen-abitur-detail :is(.field-help,.product-details>summary,.course-plan,.hessen-check,.hessen-subject-result small,.hessen-exam-choice small,.term-line span,.term-line button){font-size:.875rem;line-height:1.5}
+.hessen-abitur-detail .hessen-blocks>div>span{font-size:.875rem;letter-spacing:normal;color:var(--muted)}
+.hessen-abitur-detail .hessen-timeline button.is-active,.course-plan .term-line button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.hessen-abitur-detail .hessen-tabs button{min-height:44px}
+.hessen-abitur-detail .hessen-tabs button,.hessen-abitur-detail .hessen-timeline button span{font-size:.875rem}
+.hessen-abitur-detail .hessen-timeline button :is(small,i){font-size:.75rem;line-height:1.45;overflow-wrap:anywhere}

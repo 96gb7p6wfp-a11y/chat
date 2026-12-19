@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createUniversityShortlist, getGoalBudget, getUniversityGoalRoadmap } from './university-goals.js';
+import { programmeReferences } from './university-references.js';
+import { createPersonalProfile } from './coach.js';
+import { parseBackup, serializeBackup } from './storage.js';
+import { getRoadmap } from './roadmap.js';
 import { createUniversityGoal, normalizeUniversityGoals, normalizeUniversityRequirement, saveUniversityGoal, removeUniversityGoal, saveUniversityRequirement, getRequirementReliability, compareUniversityRequirement, getUniversityGoalSummary, getSATRelevance, getUniversitySubjectBoost, getVerifiedUniversityAbiturTarget, getUniversityGoalDeadlines, getUniversityGoalCandidates } from './university-goals.js';
 
 const TODAY = '2026-10-26';
@@ -161,4 +166,70 @@ test('an urgent secondary programme deadline keeps that programme and its offici
   const candidate = getUniversityGoalCandidates(data, '2027-10-10')[0];
   assert.match(candidate.title, /UC Berkeley/); assert.match(candidate.resource, /berkeley\.edu/);
   assert.equal(getUniversityGoalDeadlines(data, '2027-10-10')[0].goalId, berkeley.id);
+});
+
+test('shortlist preserves current programmes, budget, linked activities and documents through backup', () => {
+  const personal = createPersonalProfile({ today: TODAY });
+  const own = goal('ucla', { programme: 'Other programme', priority: 'low' });
+  const config = createUniversityShortlist(2029, { goals: [own], budget: { annualEUR: 45000, usdPerEUR: 1.1 } });
+  assert.equal(config.goals.length, 5);
+  assert.deepEqual(config.goals[0], own);
+  assert.deepEqual(createUniversityShortlist(2029, config), config);
+  const target = config.goals[1];
+  assert.equal(target.entryYear, 2029);
+  const data = saveUniversityGoal({ ...personal, universityGoals: config }, { id: target.id, annualUSD: 60000, aidUSD: 5000,
+    activityIds: ['project'], documents: [{ id: 'essay', title: 'Essay', ready: true }] });
+  const restored = parseBackup(serializeBackup(data), TODAY);
+  assert.deepEqual(restored.universityGoals, data.universityGoals);
+  const budget = getGoalBudget(restored, restored.universityGoals.goals[1]);
+  assert.equal(budget.reference, false);
+  assert.equal(budget.netEUR, 50000);
+  assert.equal(budget.shortfall, 5000);
+});
+
+test('UC cost estimate has a dated basis, remains separate from official thresholds and needs an exchange rate', () => {
+  const config = createUniversityShortlist(2028);
+  assert.deepEqual(config.goals.map(item => item.institutionId), ['ucla', 'berkeley', 'ucsd', 'goethe', 'mainz']);
+  assert.ok(config.goals.every(item => !/computer science/i.test(item.programme)));
+  const data = { ...state(config.goals), universityGoals: config };
+  assert.deepEqual(getUniversityGoalDeadlines(data, TODAY), []);
+  const budget = getGoalBudget(data, config.goals[0]);
+  assert.equal(budget.annualEUR, 50000);
+  assert.equal(budget.netEUR, null);
+  assert.equal(budget.breakEven, 90100 / 50000);
+  assert.equal(getGoalBudget(data, config.goals[3]), null);
+  assert.ok(getUniversitySubjectBoost(data, 'physics', TODAY).boost > 0);
+  assert.equal(getUniversitySubjectBoost(data, 'physics', TODAY).targetPoints, null);
+  const route = getUniversityGoalRoadmap(data, config.goals[0].id, TODAY);
+  assert.equal(route.horizons.length, 5);
+  assert.match(route.horizons.at(-1)[1], /Biologie/);
+  assert.match(route.fallback, /Mainz/);
+  assert.equal(getSATRelevance(data, TODAY).items[2].status, 'not-needed');
+});
+
+test('changing programme hides programme facts and retains institution-wide references', () => {
+  const config = createUniversityShortlist(2028);
+  for (const item of config.goals) {
+    const facts = programmeReferences(item);
+    assert.ok(['cost', 'aid', 'deadline'].every(kind => facts.some(fact => fact.kind === kind)));
+    assert.ok(facts.every(fact => fact.verifiedAt && fact.sourceUrl.startsWith('https://') && !fact.deadlineDate));
+    const other = programmeReferences({ ...item, programme: 'Other' });
+    assert.ok(other.length < facts.length && other.some(fact => fact.kind === 'cost'));
+  }
+  const mainz = config.goals[4];
+  assert.equal(getRequirementReliability(mainz, confirmed(mainz, 'deadline', { sourceUrl: 'https://hs-mainz.de.invalid/' }), TODAY).confirmed, false);
+});
+
+test('confirmed programme dates reach both application timelines and personalised next steps', () => {
+  const data = createPersonalProfile({ today: TODAY });
+  const target = goal('ucsd');
+  const date = '2027-11-18';
+  target.requirements = [confirmed(target, 'deadline', { deadlineDate: date })];
+  const saved = saveUniversityGoal(data, target);
+  const item = getRoadmap(saved, 'USA', '2027-11-15').flatMap(p => p.items).find(i => i.id === 'USA-applications-submit');
+  assert.equal(item.dueDate, date);
+  assert.equal(item.dateVerified, true);
+  assert.equal(item.link, target.requirements[0].sourceUrl);
+  const route = getUniversityGoalRoadmap(saved, target.id, '2027-11-15');
+  assert.match(route.horizons.at(-1)[1], /Portalzugang/);
 });

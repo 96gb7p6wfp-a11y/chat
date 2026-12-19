@@ -1,0 +1,69 @@
+.future-hub { container-type:inline-size }
+.future-hub .ns-heading .text-button { min-height:44px; font-size:.94rem }
+.future-hub .ns-heading .text-button span { font-variant-numeric:tabular-nums }
+.journey-destination {
+  background:#163c39; background-image:linear-gradient(90deg,rgba(8,40,37,.84),rgba(8,40,37,.47) 48%,rgba(8,40,37,0) 84%),url('/horizon.svg'); background-position:center,center 62%;background-size:cover;background-repeat:no-repeat;
+  color:#fffdf6;
+  padding:clamp(18px,4cqi,36px) clamp(20px,5cqi,40px) clamp(12px,3cqi,23px);
+  border-radius:20px;
+  overflow-wrap:anywhere;
+}
+.journey-destination > div,.journey-destination button,.journey-current span,.journey-roadmap > span,.journey-profile-heading,.journey-current {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.journey-destination > div { font-size:.875rem; line-height:1.45 }
+.journey-destination h2 { display:flex; align-items:center; gap:9px; position:relative; width:fit-content; max-width:100%; min-height:44px; font:400 clamp(2.5rem,8cqi,3.8rem)/1.07 'Libre Caslon Display',serif; color:inherit; margin:15px 0 4px; letter-spacing:-.025em }
+.journey-destination h2:focus-within { outline:2px solid currentColor; outline-offset:3px }
+.journey-destination h2 select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.journey-destination p { color:inherit; margin:0; line-height:1.45; font-size:1rem }
+.journey-destination button { text-align:left; color:inherit; font-size:.9rem; font-weight:550; margin-top:10px; min-height:44px; padding:0 }
+.journey-destination svg,.journey-signal svg,.journey-roadmap svg { flex:none }
+.journey-columns { display:grid; gap:22px; grid-template-columns:minmax(0,1fr) }
+.journey-focus,.journey-profile,.journey-checks,.journey-signal>div { min-width:0; overflow-wrap:anywhere }
+.journey-current,.journey-profile-heading { justify-content:space-between; flex-wrap:wrap }
+.journey-current { font-size:.92rem; color:var(--accent); font-weight:600 }
+.journey-current span { gap:5px; font-size:.875rem; color:var(--muted); font-weight:450 }
+.journey-focus h2,.journey-profile-heading h2 { margin:12px 0 10px; font-size:clamp(1.25rem,3cqi,1.6rem); font-weight:570; line-height:1.28; letter-spacing:-.03em; text-wrap:pretty }
+.journey-focus p,.journey-signal p { color:var(--muted); line-height:1.52; margin:0; font-size:.96rem; text-wrap:pretty }
+.journey-focus>.button { margin:18px 0 0; min-height:46px; gap:16px }
+.journey-roadmap { width:100%; display:grid; gap:9px; padding:16px 0 0; border-top:1px solid var(--line); margin-top:23px; color:var(--ink); font-size:1rem; text-align:left }
+.journey-roadmap>span { justify-content:space-between; min-width:0 }
+.journey-roadmap>span:first-child { font-weight:560 }
+.journey-line { position:relative; margin:5px 9% 0 }
+.journey-line:before { content:''; position:absolute; height:1px; background:var(--line); width:100% }
+.journey-line i,.journey-line svg { width:17px; height:17px; background:var(--bg); border:2px solid var(--line); border-radius:50%; z-index:1 }
+.journey-line svg { color:var(--bg); border-color:var(--accent); background:var(--accent) }
+.journey-line i.is-current { background:var(--accent); border:4px solid var(--accent-soft); box-shadow:0 0 0 1px var(--accent) }
+.journey-stations { font-size:.875rem; color:var(--muted); line-height:1.4 }
+.journey-stations>span { min-width:0; text-align:center; hyphens:auto }
+.journey-stations>span[aria-current] { color:var(--ink); font-weight:550 }
+.journey-checks,.journey-profile-grid { display:grid; gap:15px; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); align-content:start }
+.journey-signal { display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; gap:13px }
+.journey-signal>svg { color:var(--accent); margin-top:2px }
+.journey-signal .is-warning { color:var(--danger) }
+.journey-signal h3 { font-size:1rem; font-weight:600; line-height:1.4; margin:0 0 4px; letter-spacing:-.015em }
+.journey-signal p { font-size:.92rem }
+.journey-signal .text-button,.journey-profile .text-button { min-height:44px; font-size:.9rem; text-align:left }
+.journey-profile,.journey-checks { border-top:1px solid var(--line); padding-top:21px }
+.journey-profile-heading { margin:0 0 18px }
+.journey-profile-heading h2 { margin:0 }
+.journey-profile > .text-button { margin-top:10px }
+@container (min-width: 39rem) {
+  .journey-columns { grid-template-columns:1.1fr 1fr; gap:clamp(25px,4cqi,55px); margin-block:8px }
+  .journey-checks { border-top:0; border-left:1px solid var(--line); padding:0 0 0 clamp(25px,4cqi,55px); grid-template-columns:minmax(0,1fr) }
+  .journey-profile-grid { gap:38px }
+}
+@container (max-width: 38.99rem) {
+  .journey-focus>.button { width:100%; justify-content:space-between }
+  .journey-destination { background-position:center,75% center; text-shadow:0 1px 5px #0e3737 }
+  .journey-destination button { text-shadow:inherit }
+}
+@container (min-width:39rem) {
+  .journey-destination {
+    background-image:linear-gradient(90deg,#163c39 max(0px,100% - 690px),rgba(8,40,37,.55) calc(100% - 420px),transparent calc(100% - 120px)),url('/horizon.svg');
+    background-position:center,right 28%;
+    background-size:cover,min(100%,720px) auto;
+  }
+}

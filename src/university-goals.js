@@ -1,13 +1,20 @@
 /** Programme goals and source-aware decisions. Unknown requirements remain unknown. */
+import { getOfficialUniversityReference, PROGRAMMES, UC_IDS, UC_ESTIMATE } from './university-references.js';
+import { getProfileRecommendations } from './profile-evidence.js';
 import { calculateSubject } from './grades.js';
 
 export const UNIVERSITY_PRESETS = [
   { id: 'ucl', name: 'University College London', shortName: 'UCL', country: 'UK', programme: 'Computer Science BSc', url: 'https://www.ucl.ac.uk/study/prospective-students/undergraduate/courses/computer-science-bsc' },
-  { id: 'ucla', name: 'University of California, Los Angeles', shortName: 'UCLA', country: 'USA', programme: 'Computer Science', url: 'https://admission.ucla.edu/apply/international-applicants' },
-  { id: 'berkeley', name: 'University of California, Berkeley', shortName: 'UC Berkeley', country: 'USA', programme: 'Computer Science', url: 'https://admissions.berkeley.edu/apply-to-berkeley/international-students/' },
+  ...[
+    ['ucla', 'University of California, Los Angeles', 'UCLA'],
+    ['berkeley', 'University of California, Berkeley', 'UC Berkeley'],
+    ['ucsd', 'University of California, San Diego', 'UC San Diego'],
+    ['goethe', 'Goethe-Universität Frankfurt am Main', 'Goethe-Universität Frankfurt'],
+    ['mainz', 'Hochschule Mainz', 'Hochschule Mainz'],
+  ].map(([id, name, shortName]) => ({ id, name, shortName, country: UC_IDS.includes(id) ? 'USA' : 'Germany', programme: PROGRAMMES[id].name, url: PROGRAMMES[id].url })),
 ];
-export const REQUIREMENT_KINDS = ['qualification', 'overall', 'subject', 'english', 'sat', 'admissions-test', 'route', 'deadline', 'documents', 'cost', 'profile'];
-export const REQUIREMENT_LABELS = { qualification: 'Qualifikation', overall: 'Abiturziel / Gesamtnote', subject: 'Fachvoraussetzung', english: 'Englischnachweis', sat: 'SAT / ACT', 'admissions-test': 'Weitere Zulassungstests', route: 'Bewerbungsweg', deadline: 'Bewerbungsfrist', documents: 'Unterlagen', cost: 'Gebühren & Kosten', profile: 'Fachliches Profil' };
+export const REQUIREMENT_KINDS = ['qualification', 'overall', 'subject', 'english', 'sat', 'admissions-test', 'route', 'deadline', 'documents', 'cost', 'aid', 'profile'];
+export const REQUIREMENT_LABELS = { qualification: 'Qualifikation', overall: 'Abiturziel / Gesamtnote', subject: 'Fachvoraussetzung', english: 'Englischnachweis', sat: 'SAT / ACT', 'admissions-test': 'Weitere Zulassungstests', route: 'Bewerbungsweg', deadline: 'Bewerbungsfrist', documents: 'Unterlagen', cost: 'Gebühren & Kosten', aid: 'Finanzielle Förderung', profile: 'Fachliches Profil' };
 const object = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const text = (value, max = 300) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const number = (value, min, max, integer = false) => value !== '' && value !== null && value !== undefined && typeof value !== 'boolean' && Number.isFinite(Number(value)) && Number(value) >= min && Number(value) <= max && (!integer || Number.isInteger(Number(value))) ? Number(value) : null;
@@ -26,16 +33,21 @@ const unique = (entries, convert, max = 100) => {
 
 export function normalizeUniversityRequirement(value = {}) {
   const input = object(value);
-  return { id: text(input.id, 150), kind: REQUIREMENT_KINDS.includes(input.kind) ? input.kind : 'profile', label: text(input.label, 200), text: text(input.text, 3000), subjectId: text(input.subjectId, 150), minPoints: number(input.minPoints, 0, 15), maxAbiturGrade: number(input.maxAbiturGrade, 1, 4), minimumBand: number(input.minimumBand, 0, 9),
+  return { id: text(input.id, 150), kind: REQUIREMENT_KINDS.includes(input.kind) ? input.kind : 'profile', label: text(input.label, 200), text: text(input.text, 3000), evidence: ['missing', 'preparing', 'ready'].includes(input.evidence) ? input.evidence : 'unknown', subjectId: text(input.subjectId, 150), minPoints: number(input.minPoints, 0, 15), maxAbiturGrade: number(input.maxAbiturGrade, 1, 4), minimumBand: number(input.minimumBand, 0, 9),
     testPolicy: ['required', 'optional', 'not-used', 'not-required'].includes(input.testPolicy) ? input.testPolicy : 'unknown', sourceUrl: safeURL(input.sourceUrl), sourceInstitution: text(input.sourceInstitution), sourceProgramme: text(input.sourceProgramme), sourceScope: input.sourceScope === 'institution' ? 'institution' : 'programme', entryYear: number(input.entryYear, 2020, 2100, true), referenceYear: number(input.referenceYear, 2020, 2100, true), verifiedAt: date(input.verifiedAt), status: ['confirmed', 'not-published'].includes(input.status) ? input.status : 'provisional', manualChecked: input.manualChecked === true, manualNote: text(input.manualNote, 3000), deadlineDate: date(input.deadlineDate), evidenceScope: ['semester', 'abitur-exam'].includes(input.evidenceScope) ? input.evidenceScope : 'unknown', semester: ['Q1', 'Q2', 'Q3', 'Q4'].includes(input.semester) ? input.semester : '' };
 }
 
 export function normalizeUniversityGoals(value = {}) {
   const input = object(value);
-  return { version: 1, goals: unique(input.goals, goal => {
+  return { version: 1,
+    ...(input.budget && { budget: normalizeBudget(input.budget) }),
+    goals: unique(input.goals, goal => {
     const id = text(goal.id, 150), name = text(goal.name), programme = text(goal.programme);
     if (!id || !name || !programme) return null;
-    return { id, institutionId: ['ucl', 'ucla', 'berkeley'].includes(goal.institutionId) ? goal.institutionId : 'custom', name, country: ['UK', 'USA', 'Germany'].includes(goal.country) ? goal.country : 'Germany', programme, entryYear: number(goal.entryYear, 2020, 2100, true) ?? 2028, priority: ['high', 'low'].includes(goal.priority) ? goal.priority : 'normal', active: goal.active !== false, notes: text(goal.notes, 3000), sourceUrl: safeURL(goal.sourceUrl), requirements: unique(goal.requirements, normalizeUniversityRequirement, 100) };
+    return { id, annualUSD: number(goal.annualUSD, 0, 10000000), aidUSD: number(goal.aidUSD, 0, 10000000),
+      documents: unique(goal.documents, item => ({ id: text(item.id, 150), title: text(item.title), ready: item.ready === true })).filter(item => item.title),
+      activityIds: [...new Set((Array.isArray(goal.activityIds) ? goal.activityIds : []).map(id => text(id, 150)).filter(Boolean))],
+      institutionId: UNIVERSITY_PRESETS.some(preset => preset.id === goal.institutionId) ? goal.institutionId : 'custom', name, country: ['UK', 'USA', 'Germany'].includes(goal.country) ? goal.country : 'Germany', programme, entryYear: number(goal.entryYear, 2020, 2100, true) ?? 2028, priority: ['high', 'low'].includes(goal.priority) ? goal.priority : 'normal', active: goal.active !== false, notes: text(goal.notes, 3000), sourceUrl: safeURL(goal.sourceUrl), requirements: unique(goal.requirements, normalizeUniversityRequirement, 100) };
   }) };
 }
 
@@ -44,7 +56,11 @@ export function createUniversityGoal(presetId, options = {}) {
   const name = preset?.name || text(options.name), programme = text(options.programme) || preset?.programme || '';
   const entryYear = number(options.entryYear, 2020, 2100, true) ?? 2028;
   const goal = { id: text(options.id, 150) || `university-goal-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`, institutionId: preset?.id || 'custom', name, country: options.country || preset?.country || 'Germany', programme, entryYear, priority: options.priority || 'normal', active: true, notes: '', sourceUrl: preset?.url || safeURL(options.sourceUrl), requirements: [] };
-  goal.requirements = REQUIREMENT_KINDS.map(kind => normalizeUniversityRequirement({ id: `requirement-${kind}`, kind, label: REQUIREMENT_LABELS[kind], text: kind === 'sat' && ['ucla', 'berkeley'].includes(preset?.id) ? 'Nach deinem bisherigen Stand berücksichtigt die UC SAT/ACT nicht für Zulassungsentscheidungen. Für dein Eintrittsjahr noch offiziell prüfen.' : 'Offizielle Anforderung für dieses Programm und Eintrittsjahr noch prüfen.', sourceUrl: goal.sourceUrl, sourceInstitution: name, sourceProgramme: programme, entryYear, testPolicy: kind === 'sat' && ['ucla', 'berkeley'].includes(preset?.id) ? 'not-used' : 'unknown' }));
+  const facts = getOfficialUniversityReference(goal.institutionId, programme)?.facts || [];
+  goal.requirements = REQUIREMENT_KINDS.filter(kind => kind !== 'aid' || PROGRAMMES[presetId]).map(kind => {
+    const reference = facts.find(item => item.kind === kind);
+    return normalizeUniversityRequirement({ id: `requirement-${kind}`, kind, label: REQUIREMENT_LABELS[kind], text: kind === 'sat' && UC_IDS.includes(preset?.id) ? 'Nach deinem bisherigen Stand berücksichtigt die UC SAT/ACT nicht für Zulassungsentscheidungen. Für dein Eintrittsjahr noch offiziell prüfen.' : 'Offizielle Anforderung für dieses Programm und Eintrittsjahr noch prüfen.', sourceUrl: reference?.sourceUrl || goal.sourceUrl, sourceInstitution: name, sourceProgramme: programme, entryYear, testPolicy: kind === 'sat' && UC_IDS.includes(preset?.id) ? 'not-used' : 'unknown' });
+  });
   return normalizeUniversityGoals({ goals: [goal] }).goals[0] || null;
 }
 
@@ -53,17 +69,19 @@ export function saveUniversityGoal(data, value) {
   const old = current.goals.find(goal => goal.id === value.id);
   let goal = normalizeUniversityGoals({ goals: [{ ...old, ...value }] }).goals[0];
   if (!goal) throw new TypeError('Trage Hochschule und Studiengang ein.');
+  if (!old && current.goals.length >= 100) throw new TypeError('Bis zu 100 Studienziele sind möglich.');
   if (!old && !goal.requirements.length) goal = { ...goal, requirements: createUniversityGoal(goal.institutionId, goal)?.requirements || [] };
   const duplicate = current.goals.find(item => item.id !== goal.id && sameText(item.name, goal.name) && sameText(item.programme, goal.programme) && item.entryYear === goal.entryYear);
   if (duplicate) throw new TypeError('Dieses Studienziel für dieses Eintrittsjahr ist bereits gespeichert.');
-  return { ...data, universityGoals: { version: 1, goals: old ? current.goals.map(item => item.id === goal.id ? goal : item) : [...current.goals, goal] } };
+  return { ...data, universityGoals: { ...current, goals: old ? current.goals.map(item => item.id === goal.id ? goal : item) : [...current.goals, goal] } };
 }
 export function removeUniversityGoal(data, id) { return { ...data, universityGoals: { ...normalizeUniversityGoals(data.universityGoals), goals: normalizeUniversityGoals(data.universityGoals).goals.filter(goal => goal.id !== id) } }; }
 
 function officialSource(goal, source) {
   let host; try { host = new URL(source).hostname; } catch { return false; }
   const under = domain => host === domain || host.endsWith(`.${domain}`);
-  return goal.institutionId === 'ucl' ? under('ucl.ac.uk') : goal.institutionId === 'ucla' ? under('ucla.edu') || under('universityofcalifornia.edu') : goal.institutionId === 'berkeley' ? under('berkeley.edu') || under('universityofcalifornia.edu') : !!goal.sourceUrl && host === new URL(goal.sourceUrl).hostname;
+  const domains = { ucl: 'ucl.ac.uk', ucla: 'ucla.edu', berkeley: 'berkeley.edu', ucsd: 'ucsd.edu', goethe: 'uni-frankfurt.de', mainz: 'hs-mainz.de' };
+  return domains[goal.institutionId] ? under(domains[goal.institutionId]) || (UC_IDS.includes(goal.institutionId) && under('universityofcalifornia.edu')) : !!goal.sourceUrl && host === new URL(goal.sourceUrl).hostname;
 }
 
 /** User-recorded verification is explicit; a URL or checkbox alone proves nothing. */
@@ -106,22 +124,27 @@ export function compareUniversityRequirement(data, goal, requirement, today) {
 }
 
 const priorityOrder = { high: 0, normal: 1, low: 2 };
-const activeGoals = data => normalizeUniversityGoals(data.universityGoals).goals.filter(goal => goal.active).sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority] || a.id.localeCompare(b.id));
-const computerScience = goal => /computer science|informatik|\bai\b|artificial intelligence|data science|computing|wirtschaftsinformatik/i.test(goal.programme);
+const activeGoals = data => normalizeUniversityGoals(data.universityGoals).goals.filter(goal => goal.active).sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+function supportsSubject(goal, subjectId) {
+  const technical = /engineering|ingenieur|technik|technolog/i.test(goal.programme);
+  const business = /business|wirtschaft|economics|management/i.test(goal.programme);
+  const computing = /computer science|informatik|\bai\b|artificial intelligence|data science|computing/i.test(goal.programme);
+  return ({ mathematics: technical || business || computing, physics: technical, politics: business, 'computer-science': computing, english: goal.country === 'USA' || goal.country === 'UK' })[subjectId] || false;
+}
 
 export function getUniversitySubjectBoost(data, subjectId, today) {
   const goals = activeGoals(data);
-  const linked = goals.filter(goal => computerScience(goal) && subjectId === 'mathematics');
+  const linked = goals.filter(goal => supportsSubject(goal, subjectId));
   const confirmed = goals.flatMap(goal => goal.requirements.filter(requirement => requirement.kind === 'subject' && requirement.subjectId === subjectId && requirement.minPoints !== null && getRequirementReliability(goal, requirement, today).confirmed).map(requirement => ({ goal, requirement })));
   const highest = confirmed.sort((a, b) => b.requirement.minPoints - a.requirement.minPoints)[0];
-  return { boost: highest ? highest.goal.priority === 'high' ? 12 : 9 : linked.length ? linked.some(goal => goal.priority === 'high') ? 8 : 5 : 0, goalIds: [...new Set([...linked.map(goal => goal.id), ...confirmed.map(item => item.goal.id)])], targetPoints: highest?.requirement.minPoints ?? null, reason: highest ? `${highest.goal.name} · ${highest.goal.programme}: von dir quellengeprüftes Fachziel ${pointLabel(highest.requirement.minPoints)} Punkte.` : linked.length ? 'Mathematik unterstützt dein gewähltes Informatikziel. Eine konkrete Hochschulvorgabe ist damit noch nicht bestätigt.' : '' };
+  return { boost: highest ? highest.goal.priority === 'high' ? 12 : 9 : linked.length ? linked.some(goal => goal.priority === 'high') ? 8 : 5 : 0, goalIds: [...new Set([...linked.map(goal => goal.id), ...confirmed.map(item => item.goal.id)])], targetPoints: highest?.requirement.minPoints ?? null, reason: highest ? `${highest.goal.name} · ${highest.goal.programme}: von dir quellengeprüftes Fachziel ${pointLabel(highest.requirement.minPoints)} Punkte.` : linked.length ? `${linked[0].programme} passt zu diesem Fach. Eine konkrete Hochschulvorgabe ist noch nicht bestätigt.` : '' };
 }
 
 export function getUniversityGoalSummary(data, today) {
   const goals = activeGoals(data).map(goal => ({ ...goal, label: `${UNIVERSITY_PRESETS.find(item => item.id === goal.institutionId)?.shortName || goal.name} · ${goal.programme}`, comparisons: goal.requirements.map(requirement => compareUniversityRequirement(data, goal, requirement, today)) }));
   const primary = goals[0] || null;
   if (!primary) return { goals, primary: null, destination: 'Dein Studienziel', gap: 'Noch kein Studiengang ausgewählt.', nextAction: { type: 'goal-setup', title: 'Ein konkretes Studienziel wählen', why: 'Mit Studiengang und Eintrittsjahr lässt sich prüfen, welche Anforderungen wirklich zählen.', minutes: 10, subjectId: '' } };
-  const academic = computerScience(primary) ? calculateSubject(data, 'mathematics') : null;
+  const academic = supportsSubject(primary, 'mathematics') ? calculateSubject(data, 'mathematics') : null;
   const relevant = primary.comparisons.find(item => item.status === 'improvement-needed');
   const target = relevant?.minPoints ?? academic?.target ?? null;
   const actual = relevant?.current ?? (academic?.source === 'assessments' ? academic.average : null);
@@ -129,8 +152,20 @@ export function getUniversityGoalSummary(data, today) {
   const nextSubjectId = relevant?.kind === 'english' ? 'english' : relevant?.subjectId || 'mathematics';
   const nextSubject = (data.subjects || []).find(item => item.id === nextSubjectId);
   const subjectName = { mathematics: 'Mathematik', english: 'Englisch', german: 'Deutsch', physics: 'Physik' }[nextSubjectId] || nextSubject?.name || 'Fach';
-  const nextAction = relevant || subjectGap ? { type: 'academic', subjectId: nextSubjectId, title: `${subjectName}: eine gezielte Aufgabe lösen`, why: relevant ? relevant.explanation : 'Dein berechneter Mathematikstand liegt unter deinem eigenen Fachziel. Das ist noch keine bestätigte Zulassungslücke.', minutes: 25 } : { type: 'requirements', subjectId: '', title: `${primary.name === 'University College London' ? 'UCL' : primary.name}: Anforderung für ${primary.entryYear} prüfen`, why: 'Bestätige zuerst, welche Noten und Tests dein konkreter Studiengang tatsächlich verlangt.', minutes: 10 };
-  return { goals, primary, destination: primary.label, gap: relevant ? `${relevant.label}: ${relevant.statusLabel.toLocaleLowerCase('de-DE')}.` : subjectGap ? `Mathematik: ${pointLabel(actual)} → eigenes Ziel ${pointLabel(target)} Punkte.` : 'Anforderungen und geeignete Nachweise noch abgleichen.', nextAction, abiturTarget: getVerifiedUniversityAbiturTarget(data, today), deadlines: getUniversityGoalDeadlines(data, today) };
+  let nextAction = relevant || subjectGap ? { type: 'academic', subjectId: nextSubjectId, title: `${subjectName}: eine gezielte Aufgabe lösen`, why: relevant ? relevant.explanation : 'Dein berechneter Mathematikstand liegt unter deinem eigenen Fachziel. Das ist noch keine bestätigte Zulassungslücke.', minutes: 25 } : { type: 'requirements', subjectId: '', title: `${primary.name === 'University College London' ? 'UCL' : primary.name}: Anforderung für ${primary.entryYear} prüfen`, why: 'Bestätige zuerst, welche Noten und Tests dein konkreter Studiengang tatsächlich verlangt.', minutes: 10 };
+  const budget = getGoalBudget(data, primary);
+  const gap = primary.comparisons.find(item => item.evidence === 'missing');
+  if (nextAction.type !== 'academic') {
+    const science = UC_IDS.includes(primary.institutionId) && primary.comparisons.find(item =>
+      item.kind === 'subject' && !item.confirmed && item.evidence !== 'ready');
+    const focus = gap || (budget?.shortfall > 0 && primary.comparisons.find(item => item.kind === 'cost')) || science;
+    if (focus) {
+      nextAction = { ...nextAction, requirementId: focus.id,
+        title: gap ? `${gap.label} · fehlenden Nachweis anfragen` : focus.kind === 'cost' ? 'Finanzierungslücke besprechen' : 'Frühere Zeugnisse auf Biologie oder Chemie neben Physik prüfen',
+        why: gap ? 'Prüfe, wer dir den Beleg ausstellen kann.' : focus.kind === 'cost' ? 'Vergleiche ein zweites Programm und prüfe zugesagte Förderung.' : 'Die UC nennt zwei naturwissenschaftliche Bereiche. Kläre mit der UC, wie deine früheren Kurse zählen.' };
+    }
+  }
+  return { goals, primary, budget, destination: primary.label, gap: relevant ? `${relevant.label}: ${relevant.statusLabel.toLocaleLowerCase('de-DE')}.` : subjectGap ? `Mathematik: ${pointLabel(actual)} → eigenes Ziel ${pointLabel(target)} Punkte.` : gap ? `${gap.label} · Nachweis fehlt.` : budget?.shortfall > 0 ? `Finanzierungslücke im Szenario · ${budget.shortfall.toLocaleString('de-DE')} € pro Jahr.` : nextAction.requirementId ? nextAction.title : 'Anforderungen und geeignete Nachweise noch abgleichen.', nextAction, abiturTarget: getVerifiedUniversityAbiturTarget(data, today), deadlines: getUniversityGoalDeadlines(data, today) };
 }
 
 /** An explicit apply action is required elsewhere; never overwrite the learner's goal. */
@@ -147,8 +182,8 @@ export function getUniversityGoalDeadlines(data, today) {
 export function getUniversityGoalRoadmap(data, goalId, today) {
   const goal=activeGoals(data).find(item=>item.id===goalId);
   if(!goal)return null;
-  const stages=[['academic','Schulische Voraussetzungen',['qualification','overall','subject']],['tests','Sprache & Zulassungstests',['english','sat','admissions-test']],['evidence','Fachliches Profil & Nachweise',['profile','documents']],['application','Bewerbung vorbereiten',['route','deadline','cost']]];
-  return {goal,stages:stages.map(([id,title,kinds])=>{const requirements=goal.requirements.filter(requirement=>kinds.includes(requirement.kind)).map(requirement=>compareUniversityRequirement(data,goal,requirement,today));return {id,title,requirements,checked:requirements.filter(requirement=>requirement.reliability.confirmed).length,total:requirements.length,next:requirements.find(requirement=>!['met','not-applicable'].includes(requirement.status))||null};})};
+  const stages=[['academic','Schulische Voraussetzungen',['qualification','overall','subject']],['tests','Sprache & Zulassungstests',['english','sat','admissions-test']],['evidence','Fachliches Profil & Nachweise',['profile','documents']],['application','Bewerbung vorbereiten',['route','deadline','cost','aid']]];
+  return {goal, ...planningActions(data, goal, today), stages:stages.map(([id,title,kinds])=>{const requirements=goal.requirements.filter(requirement=>kinds.includes(requirement.kind)).map(requirement=>compareUniversityRequirement(data,goal,requirement,today));return {id,title,requirements,checked:requirements.filter(requirement=>requirement.reliability.confirmed).length,total:requirements.length,next:requirements.find(requirement=>!['met','not-applicable'].includes(requirement.status))||null};})};
 }
 
 export function getSATRelevance(data, today) {
@@ -157,7 +192,7 @@ export function getSATRelevance(data, today) {
     const requirement = goal.requirements.find(item => item.kind === 'sat');
     const reliability = requirement ? getRequirementReliability(goal, requirement, today) : { confirmed: false, reason: 'SAT-Regel für dieses Programm noch prüfen.' };
     const policy = requirement?.testPolicy || 'unknown';
-    const currentUCPolicy = ['ucla', 'berkeley'].includes(goal.institutionId) && policy === 'not-used';
+    const currentUCPolicy = UC_IDS.includes(goal.institutionId) && policy === 'not-used';
     const status = reliability.confirmed ? ['not-used', 'not-required'].includes(policy) ? 'not-needed' : policy === 'required' ? 'required' : policy === 'optional' ? 'optional' : 'unknown' : currentUCPolicy ? 'not-needed' : 'unknown';
     return { id: goal.id, label: `${UNIVERSITY_PRESETS.find(item => item.id === goal.institutionId)?.shortName || goal.name} · ${goal.programme}`, status, reason: reliability.confirmed ? requirement.text : currentUCPolicy ? `Bisheriger Stand: UC berücksichtigt SAT/ACT nicht für die Zulassung. Für ${goal.entryYear} noch zu prüfen.` : 'Keine bestätigte SAT-Pflicht. Fachspezifische Zulassungstests getrennt prüfen.', sourceUrl: requirement?.sourceUrl || goal.sourceUrl, provisional: !reliability.confirmed };
   });
@@ -172,11 +207,74 @@ export function getSATRelevance(data, today) {
 export function getUniversityGoalCandidates(data, today) {
   const summary = getUniversityGoalSummary(data, today);
   if (!summary.primary) return [];
-  const deadline = getUniversityGoalDeadlines(data, today).filter(item => item.daysUntil >= 0 && item.daysUntil <= 30).sort((a, b) => a.daysUntil - b.daysUntil)[0];
+  const deadline = summary.deadlines.filter(item => item.daysUntil != null && item.daysUntil >= 0 && item.daysUntil <= 30).sort((a, b) => a.daysUntil - b.daysUntil)[0];
   if (summary.nextAction.type === 'academic' && !deadline) return [];
   const goal = deadline ? activeGoals(data).find(goal => goal.id === deadline.goalId) || summary.primary : summary.primary;
-  const checked = goal.requirements.every(requirement => getRequirementReliability(goal, requirement, today).confirmed);
-  if (checked && !deadline) return [];
-  const missing = goal.requirements.find(requirement => !getRequirementReliability(goal, requirement, today).confirmed);
-  return [{ key: `university-goal-${goal.id}-${missing?.id || 'requirements'}`, title: `${UNIVERSITY_PRESETS.find(item => item.id === goal.institutionId)?.shortName || goal.name}: ${deadline ? 'Unterlagen für die Bewerbungsfrist prüfen' : 'eine Studienanforderung klären'}`, category: 'university', minutes: 10, score: deadline ? deadline.daysUntil <= 7 ? 150 : 100 : goal.priority === 'high' ? 55 : 45, priority: deadline?.daysUntil <= 7 ? 'high' : 'medium', reason: deadline ? `Bestätigte Bewerbungsfrist in ${deadline.daysUntil} Tagen. Prüfe den nächsten erforderlichen Schritt.` : `Für ${goal.programme} · Eintritt ${goal.entryYear} fehlen noch bestätigte Angaben. So vermeidest du unnötige Testvorbereitung.`, goalId: 'university', subjectId: '', learningTopic: '', objective: 'Eine offizielle Anforderung mit Eintrittsjahr und Quelle speichern.', expectedResult: 'Ein belegbarer nächster Bewerbungsschritt statt einer unbegründeten Annahme.', steps: ['Öffne Zukunft → Studienziele und die offizielle Programmseite.', 'Prüfe genau eine Anforderung für dein Eintrittsjahr.', 'Speichere den Wortlaut, das Bezugsjahr und das Prüfdatum.'], resource: goal.sourceUrl, universityGoalId: goal.id }];
+  const focus = !deadline && goal.requirements.find(item => item.id === summary.nextAction.requirementId);
+  const missing = focus || goal.requirements.find(requirement => !getRequirementReliability(goal, requirement, today).confirmed);
+  if (!missing && !deadline) return [];
+  const prompt = focus ? summary.nextAction : null;
+  return [{ key: `university-goal-${goal.id}-${deadline?.id || missing?.id || 'requirements'}`, title: `${UNIVERSITY_PRESETS.find(item => item.id === goal.institutionId)?.shortName || goal.name}: ${deadline ? 'Unterlagen für die Bewerbungsfrist prüfen' : prompt?.title || 'eine Studienanforderung klären'}`, category: 'university', minutes: 10, score: deadline ? deadline.daysUntil <= 7 ? 150 : 100 : goal.priority === 'high' ? 55 : 45, priority: deadline?.daysUntil <= 7 ? 'high' : 'medium', reason: deadline ? `Bestätigte Bewerbungsfrist in ${deadline.daysUntil} Tagen. Prüfe den nächsten erforderlichen Schritt.` : prompt?.why || `Für ${goal.programme} · Eintritt ${goal.entryYear} fehlen noch bestätigte Angaben. So vermeidest du unnötige Testvorbereitung.`, goalId: 'university', subjectId: '', learningTopic: '', objective: prompt?.title || 'Eine offizielle Anforderung mit Eintrittsjahr und Quelle speichern.', expectedResult: 'Ein belegbarer nächster Bewerbungsschritt statt einer unbegründeten Annahme.', steps: prompt ? [prompt.title, prompt.why, 'Ergebnis im Studienziel festhalten.'] : ['Öffne Zukunft → Studienziele und die offizielle Programmseite.', 'Prüfe genau eine Anforderung für dein Eintrittsjahr.', 'Speichere den Wortlaut, das Bezugsjahr und das Prüfdatum.'], resource: focus?.sourceUrl || goal.sourceUrl, universityGoalId: goal.id }];
+}
+
+export function normalizeBudget(value = {}) {
+  value = object(value);
+  return { annualEUR: number(value.annualEUR, 0, 10000000) ?? 50000, usdPerEUR: number(value.usdPerEUR, 0.0001, 100) };
+}
+
+/** A dated UC nonresident scenario. Never infer residency, a rate or financial aid. */
+export function getGoalBudget(data, goal) {
+  if (goal.country !== 'USA') return null;
+  const budget = normalizeBudget(data.universityGoals?.budget);
+  const reference = goal.annualUSD == null && UC_IDS.includes(goal.institutionId);
+  const annualUSD = reference ? UC_ESTIMATE.annualUSD : goal.annualUSD ?? null;
+  const netUSD = annualUSD == null ? null : Math.max(0, annualUSD - (goal.aidUSD ?? 0));
+  const annualEUR = netUSD == null || !budget.usdPerEUR ? null : Math.round(netUSD / budget.usdPerEUR);
+  return { ...budget, annualUSD, reference, netUSD, netEUR: annualEUR,
+    breakEven: netUSD == null || !budget.annualEUR ? null : netUSD / budget.annualEUR,
+    shortfall: annualEUR == null ? null : Math.max(0, annualEUR - budget.annualEUR) };
+}
+
+export function createUniversityShortlist(entryYear, existing) {
+  const config = normalizeUniversityGoals(existing);
+  const additions = UNIVERSITY_PRESETS.filter(item => PROGRAMMES[item.id] && !config.goals.some(goal =>
+    goal.institutionId === item.id || sameText(goal.name, item.name) || sameText(goal.name, item.shortName)));
+  return { ...config, budget: normalizeBudget(config.budget), goals: [
+    ...config.goals,
+    ...additions.slice(0, Math.max(0, 100 - config.goals.length)).map(item =>
+      createUniversityGoal(item.id, { entryYear, priority: item.country === 'USA' ? 'high' : 'normal' })),
+  ] };
+}
+
+function planningActions(data, goal, today) {
+  const selected = { ...data, universityGoals: { ...data.universityGoals, goals: [goal] } };
+  const summary = getUniversityGoalSummary(selected, today);
+  const budget = summary.budget;
+  const missing = summary.primary.comparisons.find(item => item.evidence === 'missing' || item.status === 'improvement-needed');
+  const deadlines = summary.deadlines.filter(item => item.daysUntil != null).sort((a,b) => a.daysUntil - b.daysUntil);
+  const next = deadlines.find(item => item.daysUntil >= 0);
+  const past = deadlines.length > 0 && !next;
+  const activities = (data.activities || []).filter(item => goal.activityIds.includes(item.id));
+  const experience = getProfileRecommendations({ activities })[0];
+  const pending = goal.documents.find(item => !item.ready);
+  const options = activeGoals(data).filter(item => item.country === 'Germany' && item.id !== goal.id)
+    .map(item => UNIVERSITY_PRESETS.find(preset => preset.id === item.institutionId)?.shortName || item.name);
+  const checkFunds = budget?.shortfall > 0 || (budget && budget.netEUR == null);
+  const documents = pending ? `„${pending.title}“ fertigstellen` : 'Bewerbungsunterlagen mit der offiziellen Liste abgleichen';
+  const fallback = goal.country === 'USA'
+    ? `${options.join(' oder ') || 'Ein deutsches Bachelorprogramm'} parallel prüfen. Bei einer Finanzierungslücke kommen ein Austauschsemester oder ein späterer Master in den USA infrage. Zugang und Finanzierung dafür separat klären.`
+    : 'Bei knapper Frist den nächsten Studienbeginn und einen zulassungsfreien verwandten Studiengang prüfen.';
+  const horizons = [
+    ['Studienbeginn', `${goal.entryYear} · ${goal.programme}`],
+    ['Dieses Jahr', past ? 'Status der Bewerbung klären und bei verpasster Frist Eintrittsjahr anpassen.' :
+      next ? `Bis ${next.date} die bestätigte Frist für ${next.title} einhalten.` :
+      `${data.profile?.schoolYear || 'Schule'} · Zeugnisse und Fächer mit den Vorgaben für ${goal.entryYear} vergleichen. Offizielle Bewerbungsfrist eintragen.`],
+    ['Diesen Monat', checkFunds ? 'Gesamtkosten und Förderung anhand der offiziellen Quellen prüfen. Finanzierbare Alternative sichern.' :
+      missing ? `${missing.label} · Nachweis oder Ersatzweg klären.` : `${documents}.`],
+    ['Diese Woche', pending || next?.daysUntil <= 30 ? `${documents}.` :
+      experience ? `${experience.title}. ${experience.how}` : 'Ein konkretes Beispiel für deine persönliche Entwicklung aus deinen Erfahrungen auswählen.'],
+    ['Heute', next?.daysUntil <= 7 ? `${documents}. Portalzugang testen.` :
+      summary.nextAction.title],
+  ];
+  return { horizons, fallback, missing, past, budget };
 }

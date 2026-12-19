@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import CurriculumTopics from './CurriculumTopics.jsx';
 import SemesterEstimate from './SemesterEstimate.jsx';
+import { getSemesterProjection } from '../semester-grades.js';
+import { scoreLabel } from './ExamStrategy.jsx';
 import { CourseRequirements } from './HessenAbitur.jsx';
 import { ArrowRight, ChevronRight, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
-import { Button, EmptyState, Field, Modal, SectionHeading } from './UI.jsx';
+import { Button, EmptyState, Field, Modal, SectionHeading, formatDate } from './UI.jsx';
 import { addGrade, removeGrade } from '../coach.js';
 import { calculateSubject, GRADE_LABELS, GRADE_TYPES, getAcademicOverview, normalizeGrading, normalizeGradeForecast, getGradeForecast, getGradeEvidence, SEMESTERS } from '../grades.js';
 import './academic-grades.css';
 import { subjectLabel } from '../i18n.js';
 
-const points = value => value === null || value === undefined || value === '' ? '—' : Number(value).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const points = value => value === null || value === undefined || value === '' ? '—' : Number(value).toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const calculationNumber = value => Number(value).toLocaleString('de-DE', { maximumFractionDigits: 4 });
 const dateLabel = value => new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`));
 const optionalNumber = value => value === '' ? null : Number(value);
@@ -21,6 +23,7 @@ function GradeEntry({ data, today, subjectId, record, onClose, onSave }) {
   const set = key => event => setForm(current => ({ ...current, [key]: event.target.value }));
   const subject = data.subjects.find(entry => entry.id === form.subjectId);
   const grading = normalizeGrading(subject?.grading);
+  const semesterWeights = data.semesterGrading?.configs?.some(rule => rule.subjectId === form.subjectId && rule.semester === form.semester && rule.writtenMode === 'weighted');
   return <Modal title={record ? 'Note bearbeiten' : 'Note eintragen'} onClose={onClose}><form className="stack academic-grade-form" onSubmit={event => {
     event.preventDefault();
     if (form.points === '' || form.points == null || !Number.isFinite(Number(form.points)) || Number(form.points) < 0 || Number(form.points) > 15) { setError('Gib 0 bis 15 Punkte ein. Auch 0 ist ein gültiges Ergebnis.'); return; }
@@ -31,7 +34,7 @@ function GradeEntry({ data, today, subjectId, record, onClose, onSave }) {
     <Field label="Fach"><select value={form.subjectId} onChange={set('subjectId')} required>{data.subjects.map(entry => <option key={entry.id} value={entry.id}>{subjectLabel(entry)}{entry.level === 'LK' ? ' · LK' : ''}</option>)}</select></Field>
     <div className="form-grid"><Field label="Punkte (0–15)"><input autoFocus inputMode="decimal" type="number" min="0" max="15" step="0.1" required value={form.points} onChange={set('points')} placeholder="z. B. 10" /></Field><Field label="Leistungsart"><select value={form.type} onChange={set('type')}>{GRADE_TYPES.map(type => <option key={type} value={type}>{GRADE_LABELS[type]}</option>)}</select></Field></div>
     <div className="form-grid"><Field label="Datum"><input type="date" max={today} required value={form.date} onChange={set('date')} /></Field><Field label="Halbjahr"><select value={form.semester || ''} onChange={set('semester')}><option value="">Nicht zugeordnet</option>{SEMESTERS.map(semester => <option key={semester}>{semester}</option>)}</select></Field></div>
-    {grading.mode === 'weighted' && <Field label="Gewicht dieser Leistung" help="Relativ: Gewicht 2 zählt doppelt so stark wie Gewicht 1."><input inputMode="decimal" type="number" min="0.01" max="100000" step="any" required value={form.weight ?? ''} onChange={set('weight')} placeholder="Gewicht laut deiner Regelung" /></Field>}
+    {(grading.mode === 'weighted' || semesterWeights) && <Field label="Gewicht dieser Leistung" help="Relativ: Gewicht 2 zählt doppelt so stark wie Gewicht 1."><input inputMode="decimal" type="number" min="0.01" max="100000" step="any" required={grading.mode === 'weighted'} value={form.weight ?? ''} onChange={set('weight')} placeholder="Gewicht laut deiner Regelung" /></Field>}
     {grading.mode === 'category' && <p className="field-help">Es gilt deine Gewichtung nach Leistungsarten. Innerhalb einer Art zählt jede Leistung gleich.</p>}
     <Field label="Notiz · optional"><textarea rows="2" maxLength="3000" value={form.note} onChange={set('note')} placeholder="Thema oder konkretes Feedback" /></Field>
     {error && <p role="alert" className="form-error">{error}</p>}
@@ -88,11 +91,12 @@ function Forecast({ analysis, nextExam, scope, onSave, onGrade, onSettings }) {
   const required = result.minimumWholePoints;
   const status = !valid ? 'Angaben ergänzen' : result.achievable ? required >= 13 ? 'Erreichbar · hoher Punktwert nötig' : 'Unter deinen Annahmen erreichbar' : 'Unter deinen Annahmen nicht erreichbar';
   return <section className="grade-forecast" aria-label="Zielnoten berechnen">
-    <div className="grade-next-date"><span>{form.mode === 'next' ? 'NÄCHSTE PRÜFUNG' : 'VERBLEIBENDE LEISTUNGEN'}</span><strong>{nextExam ? dateLabel(nextExam.date) : 'Datum noch offen'}</strong>{nextExam && <span>{nextExam.title}</span>}</div>
+    <span className="field-help">Vergleichsszenario für den Schnitt der Einzelleistungen</span>
+    <div className="grade-next-date"><span>{form.mode === 'next' ? 'Nächste Prüfung' : 'Verbleibende Leistungen'}</span><strong>{nextExam ? dateLabel(nextExam.date) : 'Datum noch offen'}</strong>{nextExam && <span>{nextExam.title}</span>}</div>
     <div className={`forecast-result forecast-main ${result.status === 'impossible' ? 'forecast-impossible' : ''}`} aria-live="polite">
-      <span className="forecast-heading">{form.mode === 'next' ? 'Das brauchst du als Nächstes' : 'Nötiger Schnitt der offenen Leistungen'}</span>
+      <span className="forecast-heading">{form.mode === 'next' ? 'Einzelleistungen · nächste Note' : 'Einzelleistungen · nötiger Schnitt'}</span>
       <div className="forecast-required"><strong>{!valid ? 'Offen' : !result.achievable ? '>15' : required ?? 'Erreicht'}</strong>{valid && required !== null && <span>/ 15 Punkte</span>}</div>
-      <span className={`forecast-status ${result.achievable ? 'forecast-status-ready' : ''}`}>{result.status === 'impossible' ? 'SO NICHT ERREICHBAR' : status}</span>
+      <span className={`forecast-status ${result.achievable ? 'forecast-status-ready' : ''}`}>{result.status === 'impossible' ? 'So nicht erreichbar' : status}</span>
       <p>{result.explanation}</p>
     </div>
     {!hasRecords && <div className="forecast-setup"><span className="field-help">Für deine Zielrechnung fehlen:</span><ol><li>Datierte Noten mit Leistungsart.</li><li>Die Gewichtung deiner nächsten Prüfung.</li><li>Weitere verbleibende Leistungen.</li></ol><Button onClick={() => onGrade(null)}><Plus size={16}/>Erste Note eintragen</Button></div>}
@@ -107,6 +111,14 @@ function Forecast({ analysis, nextExam, scope, onSave, onGrade, onSettings }) {
   </section>;
 }
 
+function activeProjection(data, subjectId, semester, today) {
+  const planned = data.hessen?.plan?.terms?.[subjectId]?.includes(semester);
+  const configured = data.semesterGrading?.configs?.some(rule => rule.subjectId === subjectId && rule.semester === semester);
+  const nextExam = data.exams.filter(exam => exam.subjectId === subjectId && exam.semester === semester && exam.date >= today && !data.recovery?.records?.some(item => item.examId === exam.id && item.gradeId))
+    .sort((a,b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''))[0];
+  if (planned || configured || nextExam) return getSemesterProjection(data, subjectId, semester, today, nextExam);
+}
+
 function SubjectDetail({ data, today, subjectId, onChange, onPractice, onClose, onGrade, onSettings, onDelete, onForecast }) {
   const [semester, setSemester] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -114,14 +126,23 @@ function SubjectDetail({ data, today, subjectId, onChange, onPractice, onClose, 
   const subject = analysis.subject;
   const sorted = [...analysis.records].sort((a, b) => b.date.localeCompare(a.date));
   const evidence = getGradeEvidence(analysis);
-  const nextExam = [...data.exams].filter(exam => exam.subjectId === subjectId && exam.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
   const scope = semester === 'all' ? 'all' : analysis.semester || (SEMESTERS.includes(data.profile.schoolYear) ? data.profile.schoolYear : '');
+  const live = activeProjection(data, subjectId, scope, today);
+  const nextExam = live?.events?.[0] || data.exams.filter(exam => exam.subjectId === subjectId && exam.date >= today && (!exam.semester || exam.semester === scope || scope === 'all')).sort((a, b) => a.date.localeCompare(b.date))[0];
   return <Modal title={subjectLabel(subject)} onClose={onClose}><div className="stack academic-subject-detail">
-    <div className="academic-subject-score"><div><span className="field-help">{analysis.source === 'baseline' ? 'Ausgangswert · unbestätigt' : 'Berechneter Schnitt'}</span><strong>{points(analysis.average)}<small> / 15</small></strong></div><span className="grade-target-arrow" aria-hidden="true">→</span><div><span className="field-help">Mein Ziel</span><strong>{points(analysis.target)}</strong></div><Button variant="secondary" onClick={onSettings} aria-label={`Noten und Ziele für ${subjectLabel(subject)} einstellen`}><Settings2 size={17}/></Button></div>
-    <p className="grade-estimate-caption">{analysis.source === 'baseline' ? 'Undatierte Orientierung. Noch kein berechneter Schnitt aus Einzelleistungen.' : `${analysis.records.length} datierte Leistung${analysis.records.length === 1 ? '' : 'en'} · ${analysis.methodLabel} · Keine bestätigte Kursnote.`}</p>
+    <div className="academic-subject-score"><div><span className="field-help">{live?.current != null ? live.currentLabel : analysis.source === 'baseline' ? 'Ausgangswert · unbestätigt' : 'Berechneter Schnitt'}</span><strong>{points(live?.current ?? analysis.average)}<small> / 15</small></strong></div><span className="grade-target-arrow" aria-hidden="true">→</span><div><span className="field-help">Mein Ziel</span><strong>{points(analysis.target)}</strong></div><Button variant="secondary" onClick={onSettings} aria-label={`Noten und Ziele für ${subjectLabel(subject)} einstellen`}><Settings2 size={17}/></Button></div>
+    {live && !live.confirmed && <p className="grade-estimate-caption">{scope} · Prognose {points(live.forecast)}{live.events?.length > 0 && ` · Im Kalender nötig ${scoreLabel(live.required)}`}{live.baseline && ' · Mit undatierten Ausgangswerten'}</p>}
+    {live && !live.confirmed && [live.oral,live.written].some(value => value != null) && <div className="subject-components">
+      <span>Mündlich <strong>{points(live.oral)}</strong></span>
+      <span>Schriftlich <strong>{points(live.written)}</strong></span>
+    </div>}
+    <details className="product-details"><summary>Halbjahresziel & Mitarbeit</summary><SemesterEstimate today={today} data={data} subjectId={subjectId} semester={SEMESTERS.includes(scope) ? scope : data.profile.schoolYear} onChange={onChange} projection={live}/></details>
+    <Button variant="secondary" onClick={() => onGrade(null)}><Plus size={16}/> Note eintragen</Button>
+    <details className="product-details"><summary>Einzelleistungen vergleichen</summary>
+    <p className="field-help">{analysis.source === 'baseline' ? 'Undatierte Orientierung. Noch kein berechneter Schnitt aus Einzelleistungen.' : `Einzelleistungen (${analysis.records.length}) · Ø ${points(analysis.average)} · ${analysis.methodLabel}`}</p>
     <GradeSparkline records={analysis.records} target={analysis.target}/>
     <Forecast key={`${subjectId}-${scope}`} analysis={analysis} nextExam={nextExam} scope={scope} onSave={onForecast} onGrade={onGrade} onSettings={onSettings}/>
-    <details className="product-details"><summary>Halbjahresziel & Mitarbeit</summary><SemesterEstimate data={data} subjectId={subjectId} semester={SEMESTERS.includes(scope) ? scope : data.profile.schoolYear} onChange={onChange}/></details>
+    </details>
     <details className="product-details"><summary>Aktuelle Unterrichtsthemen</summary><CurriculumTopics onPractice={onPractice} data={data} onChange={onChange} subjectId={subjectId} semester={SEMESTERS.includes(scope) ? scope : data.profile.schoolYear}/></details>
     <CourseRequirements data={data} subjectId={subjectId} semester={SEMESTERS.includes(scope) ? scope : data.profile.schoolYear} onChange={onChange}/>
     <details className="product-details grade-evidence"><summary>Was kann ich gezielt verbessern?</summary><div className="stack compact">
@@ -145,23 +166,78 @@ function SubjectDetail({ data, today, subjectId, onChange, onPractice, onClose, 
   </div></Modal>;
 }
 
-export default function AcademicGrades({ data, today, onChange, notify, onOpenProfile, initialSubjectId = '', onPractice }) {
+function courseRow(academic) {
+  const { current, projection, source, records } = academic;
+  const required = projection?.required;
+  const impossible = required?.status === 'impossible';
+  const low = [current, projection?.forecast].some(value => value != null && value < 5);
+  const event = projection?.events?.[0];
+  const label = projection?.confirmed ? 'Bestätigt'
+    : projection?.baseline || source === 'baseline' ? 'Schätzung'
+    : projection?.current != null && projection.share != null ? 'Schätzung' : current != null && records.length ? 'Einzelnoten' : '';
+  const risk = impossible ? 'Ziel unerreichbar' : low ? projection?.confirmed ? 'Unterkurs' : 'Risiko' : '';
+  const status = [risk, event ? formatDate(event.date) : label].filter(Boolean).join(' · ');
+  const minimum = impossible ? required.requiredScore == null ? 'Nein' : '>15' : required?.status === 'already-met' ? 'Erfüllt'
+    : required?.minimumWholePoints != null ? scoreLabel(required) : '—';
+  return { ...academic, event, low, status, minimum, impossible };
+}
+
+function SubjectList({ rows, onSelect }) {
+  return <section className="academic-subjects" aria-label="Fächer und Zielnoten">
+    <div className="grade-columns grade-head" aria-hidden="true">
+      <span>Fach</span><span>Stand</span><span>Ziel</span><span>Nötig</span>
+    </div>
+    {rows.map(({ subject, current, target, status, minimum, low, impossible, projection }) =>
+      <button className="grade-columns academic-subject-row" type="button" key={subject.id} onClick={() => onSelect(subject.id)}
+        aria-label={`${subjectLabel(subject)}: Noten und Ziel berechnen`} aria-describedby={`course-${encodeURIComponent(subject.id)}`}>
+        <span className="course-name">
+          <strong>{subjectLabel(subject)}{subject.level === 'LK' && <small className="academic-lk">LK</small>}</strong>
+          {status && <small className={low || impossible ? 'course-alert' : ''}>{status}</small>}
+        </span>
+        <span className={low ? 'course-alert' : current == null ? 'course-missing' : 'course-current'}>{points(current)}</span>
+        <span>{points(target)}</span>
+        <span className={impossible ? 'course-alert' : minimum === '—' ? 'course-missing' : 'course-required'}>{minimum}</span>
+        <ChevronRight className="course-open" size={16} aria-hidden="true"/>
+        <span id={`course-${encodeURIComponent(subject.id)}`} className="course-reader">{status}. Stand {points(current)}, Ziel {points(target)}, nötig {minimum}. Prognose {points(projection?.forecast)}.</span>
+      </button>)}
+  </section>;
+}
+
+export default function AcademicGrades({ data, today, onChange, notify, onOpenProfile, initialSubjectId = '', onPractice, renderHeader, onPlan }) {
   const [selected, setSelected] = useState(data.subjects.some(subject => subject.id === initialSubjectId) ? initialSubjectId : null);
   const [entry, setEntry] = useState(null);
   const [settings, setSettings] = useState(false);
-  const overview = getAcademicOverview(data);
-  const subjects = data.subjects.filter(subject => subject.enabled !== false);
+  const term = data.profile.schoolYear;
+  const overview = getAcademicOverview(data, id => activeProjection(data, id, term, today));
+  const rows = overview.subjects.map(courseRow).sort((a,b) => Number(b.low || b.impossible) - Number(a.low || a.impossible)
+    || (a.event?.date || 'z').localeCompare(b.event?.date || 'z'));
+  const risks = rows.filter(row => row.low).length;
   const subject = data.subjects.find(value => value.id === selected);
   const save = grade => {
     try { onChange(current => addGrade(current, grade)); setEntry(null); notify?.('Note gespeichert. Dein Lernplan wird angepasst.'); }
     catch { notify?.('Die Note konnte nicht gespeichert werden. Prüfe Fach, Datum und Punkte.'); }
   };
-  return <section className="card academic-grades"><SectionHeading title="Meine Noten" subtitle="0–15 Punkte · echte Ergebnisse" action={subjects.length ? <Button onClick={() => setEntry({ subjectId: selected })}><Plus size={17} /> Note</Button> : undefined} />
-    <div className="academic-overview"><div><span className="field-help">Mein Kursschnitt</span><strong>{points(overview.average)}<small> / 15</small></strong></div><div><span className="field-help">Mein Ziel</span><strong>{points(overview.target)}</strong></div>{overview.gap !== null && <p className="muted small">{overview.gap > 0 ? `${points(overview.gap)} Punkte bis zu deinem Ziel` : 'Aktueller Schnitt auf Zielniveau'}</p>}</div>
-    <p className="field-help">{overview.subjectCount} von {overview.totalSubjects} Fächern mit bekannten Werten. {overview.weighted ? 'Deine Kursgewichte gelten.' : 'Alle Kurse zählen gleich.'}{overview.includesBaselines ? ' Enthält undatierte Ausgangswerte.' : ''} Keine offizielle Abiturnote.</p>
-    {subjects.length ? <div className="academic-subjects">{subjects.map(value => { const analysis = calculateSubject(data, value.id); const latest = [...analysis.records].sort((a, b) => b.date.localeCompare(a.date))[0]; return <button className="academic-subject-row" type="button" key={value.id} onClick={() => setSelected(value.id)} aria-label={`${subjectLabel(value)}: Noten und Ziel berechnen`}><div className="grow"><strong>{subjectLabel(value)}{value.level === 'LK' && <span className="academic-lk">LK</span>}</strong><p>{latest ? `Zuletzt ${points(latest.points)} / 15 · ${GRADE_LABELS[latest.type]}` : analysis.source === 'baseline' ? 'Ausgangswerte · Datum offen' : 'Noch keine Ergebnisse'}</p><span className="academic-analysis-link">Zielrechnung öffnen</span></div><div className="academic-row-points"><span>{analysis.source === 'baseline' ? 'Ausgangswert' : analysis.average === null ? 'Schnitt offen' : 'Schnitt'}</span><strong>{points(analysis.average)}</strong><span>Ziel {points(analysis.target)}</span>{analysis.source === 'assessments' && analysis.average !== null && <span className="subject-point-bar" aria-hidden="true"><i style={{ width: `${analysis.average / 15 * 100}%` }}/>{analysis.target !== null && <b style={{ left: `${analysis.target / 15 * 100}%` }}/>}</span>}</div><ChevronRight size={16} /></button>; })}</div> : <EmptyState title="Deine Fächer fehlen noch" description="Ergänze deine Fächer, damit dein Lernplan gezielt auf deine Ziele eingehen kann." action={onOpenProfile && <Button onClick={() => onOpenProfile('Subjects')}>Fächer hinzufügen</Button>} />}
+  const action = rows.length > 0 && <Button onClick={() => setEntry({ subjectId: selected })}><Plus size={17} /> Note eintragen</Button>;
+  return <>
+    {renderHeader ? renderHeader(action) : <SectionHeading title="Meine Noten" action={action}/>}
+    <section className="academic-grades" aria-label="Notenübersicht">
+      {rows.length ? <>
+        <div className="academic-overview">
+          <div><span>{SEMESTERS.includes(term) ? term + ' · ' : ''}Schnitt</span><strong>{points(overview.average)}<small> / 15</small></strong></div>
+          <div><span>Erfasst</span><strong>{overview.subjectCount}<small> / {overview.totalSubjects}</small></strong></div>
+          <div><span>Unter 5 P.</span><strong className={risks ? 'course-alert' : ''}>{overview.subjectCount ? risks : '—'}</strong></div>
+        </div>
+        {overview.target != null && <p className="field-help">Zielschnitt {points(overview.target)}{overview.gap != null && (overview.gap > 0 ? ` · ${points(overview.gap)} Punkte fehlen` : ' · Ziel erreicht')}</p>}
+        <SubjectList rows={rows} onSelect={setSelected}/>
+        <div className="academic-notes">
+          <p>„Nötig“ zeigt die Mindestpunkte für dein Fachziel in der nächsten Leistung. Ø steht für mehrere offene Leistungen. Ein Strich bedeutet, dass Angaben fehlen.</p>
+          <p>{overview.weighted ? 'Deine Kursgewichte gelten.' : 'Jedes Fach zählt gleich.'} {overview.includesBaselines && 'Der Schnitt enthält undatierte Schätzungen. '}Werte unter 5 im aktuellen Stand oder in der Prognose zeigen ein Risiko. Für das Abitur zählt die endgültige Halbjahresnote.</p>
+          {onPlan && <Button variant="ghost" onClick={() => onPlan('exams')}>Prüfungen ansehen <ArrowRight size={16}/></Button>}
+        </div>
+      </> : <EmptyState title="Deine Fächer fehlen noch" description="Ergänze deine Fächer, damit dein Lernplan gezielt auf deine Ziele eingehen kann." action={onOpenProfile && <Button onClick={() => onOpenProfile('Subjects')}>Fächer hinzufügen</Button>} />}
     {selected && subject && !entry && !settings && <SubjectDetail onPractice={onPractice} data={data} today={today} subjectId={selected} onChange={onChange} onClose={() => setSelected(null)} onGrade={record => setEntry({ subjectId: selected, record })} onSettings={() => setSettings(true)} onForecast={forecast => onChange(current => ({ ...current, subjects: current.subjects.map(value => value.id === selected ? { ...value, forecast } : value) }))} onDelete={record => { onChange(current => removeGrade(current, record.id)); notify?.('Note gelöscht. Deine übrigen Ergebnisse bleiben erhalten.'); }} />}
     {entry && <GradeEntry data={data} today={today} subjectId={entry.subjectId} record={entry.record} onClose={() => setEntry(null)} onSave={save} />}
     {settings && subject && <GradeSettings subject={subject} overallTarget={data.profile.targetAverage} onClose={() => setSettings(false)} onSave={(patch, targetAverage) => { onChange(current => ({ ...current, subjects: current.subjects.map(value => value.id === subject.id ? { ...value, ...patch } : value), profile: { ...current.profile, targetAverage } })); setSettings(false); notify?.('Notenberechnung und Ziele gespeichert.'); }} />}
-  </section>;
+    </section>
+  </>;
 }

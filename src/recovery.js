@@ -150,7 +150,8 @@ export function getRecoveryCandidates(data, today) {
     if (!next || next.date > today) return [];
     const exam = data.exams?.find(item => item.id === reflection.examId);
     const isPoor = reflection.mood === 'poor' || (getReturnedExamGrade(data, reflection.examId)?.points ?? 15) < 5;
-    const score = isPoor ? 84 : 56;
+    // A just-requested diagnostic outranks routine maintenance, below imminent exams.
+    const score = isPoor ? (reflection.startDate === today ? 125 : 84) : 56;
     return [{ key: next.id, title: next.title, category: exam?.subjectId === 'english' || exam?.subjectId === 'german' ? 'language' : 'academics', minutes: next.minutes, score, priority: isPoor ? 'high' : 'medium', reason: next.reason, subjectId: next.subjectId, examId: next.examId, goalId: 'grades', revisionPlanId: next.id, revisionStage: `recovery-${next.id.split('-').at(-1)}`, learningTopic: next.learningTopic, objective: next.steps[0], expectedResult: 'Eine Antwort verbessern und die verbleibende Schwierigkeit festhalten.', steps: next.steps, resource: '' }];
   });
 }

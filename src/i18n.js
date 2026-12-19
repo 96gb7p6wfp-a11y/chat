@@ -11,3 +11,10 @@ export function subjectLabel(subject) {
 }
 export const categoryLabel = category => ({ academics: 'Schule', language: 'Sprache', university: 'Universität', activity: 'Bewerbungsprofil', review: 'Wochenrückblick' })[category] || 'Lernen';
 export const pointLabel = value => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 'Offen';
+
+// Keep previously generated task records intact when shortening the planner labels.
+export function taskLabel(task) {
+  if (task.origin !== 'generated') return task.title;
+  return task.title.replace(/Unterrichtsthema auswählen (üben|gezielt verbessern)$/, 'Unterrichtsthema wählen')
+    .replace(/ gezielt verbessern$/, ' üben');
+}

@@ -12,6 +12,7 @@ import { normalizeLessons, lessonBlocks } from './timetable.js';
 import { normalizeIELTS, getIELTSCandidates, getIELTSSummary } from './ielts.js';
 import { normalizeSAT, getSATCandidates, getSATSummary } from './sat.js';
 import { normalizeLearning, getLearningReviews, getTaskLearningMetadata } from './guided-learning.js';
+import { getExamStrategy } from './exam-strategy.js';
 import { normalizeHessen } from './hessen.js';
 import { normalizeCurriculum, getCurrentLearningTopics } from './curriculum.js';
 import { normalizeRecovery, getRecoveryCandidates } from './recovery.js';
@@ -32,7 +33,7 @@ const SUBJECTS = [
 const DEFAULT_PROFILE = {
   name: '', schoolYear: 'Q1', schoolSystem: 'Hessen · Gymnasium', graduationYear: '2028',
   universityStartYear: '', applicationYear: '', pathways: ['USA', 'Germany'],
-  targetFields: ['Computer Science', 'Artificial Intelligence', 'Economics', 'Business'], prioritySubjects: ['german'],
+  targetFields: ['Business Informatics', 'Engineering / Technology', 'Business'], prioritySubjects: ['german'],
   englishLevel: 'Not sure yet', germanLevel: 'Not sure yet', academicGoalNotes: '', theme: 'system', testPlans: [],
 };
 const DAY = 86_400_000;
@@ -507,14 +508,16 @@ function makeCandidates(state, date) {
     if (until < 1 || until > 45 || subject?.enabled === false) continue;
     const context = exam.topics.length ? [`Bearbeite den bestätigten Prüfungskontext: ${exam.topics.join(', ')}.`] : ['Vorläufiger Plan: Bestätige zuerst die tatsächlichen Prüfungsthemen; ein schwaches Unterrichtsthema ist noch kein bestätigter Prüfungsinhalt.'];
     const plan = getExamPlan(priorCompletionState, exam.id, date);
+    const strategy = getExamStrategy(state, exam, date, plan);
     const incomplete = plan.filter(step => !step.completed);
     if (!incomplete.length) continue;
     const due = incomplete.filter(step => step.date <= date);
     const foundation = incomplete.find(step => step.stage === 'understand');
     const next = until === 1 ? due.find(step => step.stage === 'light') || due.at(-1) : foundation || due.at(-1) || null;
-    const score = Math.max((until <= 3 ? 165 : until <= 7 ? 140 : until <= 14 ? 112 : until <= 21 ? 83 : 55) + subjectGap(subject || { target: 10 }) * 3, subjectPriorities.get(exam.subjectId)?.score || 0) + (exam.importance === 'high' ? 12 : exam.importance === 'low' ? -5 : 0) + (boost?.subjectId === exam.subjectId ? 15 : 0);
+    const score = Math.max(strategy.priority, subjectPriorities.get(exam.subjectId)?.score || 0) + (boost?.subjectId === exam.subjectId ? 15 : 0);
+    if (strategy.weakestTopic && next?.stage !== 'light') context.unshift(strategy.action);
     if (next) {
-      candidates.push(candidate(`exam-${exam.id}-${next.stage}`, next.title, languageKind(subject) ? 'language' : 'academics', Math.max(5, next.remainingMinutes || next.minutes), score,
+      candidates.push(candidate(`exam-${exam.id}-${next.stage}`, next.stage === 'understand' && strategy.weakestTopic ? next.title.replace(exam.topics[0], strategy.weakestTopic) : next.title, languageKind(subject) ? 'language' : 'academics', Math.max(5, next.remainingMinutes || next.minutes), score,
         `${exam.title} ist in ${until} Tag${until === 1 ? '' : 'en'}. ${next.reason}`, { subjectId: exam.subjectId, examId: exam.id, revisionStage: next.stage, revisionPlanId: next.id, goalId: 'grades', steps: [...context, next.reason, 'Speichere einen Fehler oder eine Erkenntnis in deinen Aufgabennotizen.'] }));
       if (plan.length <= 3 && until > 1 && next.stage === 'understand') {
         const followUp = incomplete.find(step => step.stage !== 'understand' && step.stage !== 'light' && step.date <= date);
@@ -522,7 +525,7 @@ function makeCandidates(state, date) {
           `Diese kurzfristige Prüfung ist in ${until} Tagen. Übe nach dem Grundverständnis ein kleines Beispiel.`, { subjectId: exam.subjectId, examId: exam.id, revisionStage: followUp.stage, revisionPlanId: followUp.id, goalId: 'grades', steps: [...context, followUp.reason, 'Wähle eine kurze Aufgabe und prüfe die Lösung sorgfältig.'] }));
       }
     } else {
-      const topic = exam.topics[ordinal % Math.max(1, exam.topics.length)] || 'die noch zu bestätigenden Prüfungsthemen';
+      const topic = strategy.weakestTopic || 'die noch zu bestätigenden Prüfungsthemen';
       candidates.push(candidate(`exam-${exam.id}-maintenance`, `${subjectLabel(subject)}: ${topic} festigen`, languageKind(subject) ? 'language' : 'academics', 20, score - 12,
         `${exam.title} ist in ${until} Tagen. Die Grundlagen sind bearbeitet. Übe weiter; Probedurchlauf und leichte Wiederholung bleiben nah an der Prüfung. Nächster Vorbereitungsschritt: ${incomplete[0].date}.`,
         { subjectId: exam.subjectId, examId: exam.id, goalId: 'grades', steps: [...context, ...(languageKind(subject) ? ['Schreibe einen Absatz mit aktuellem Prüfungsmaterial.', 'Verbessere Aufbau und Belege anhand deiner Unterrichtskriterien.'] : ['Erkläre das Grundprinzip ohne Notizen.', 'Löse zwei passende Fragen und prüfe deine Methode.'])] }));
@@ -813,7 +816,8 @@ function planSignature(state, date) {
     testPlans: (testPlans || []).map(({ id, name, status, targetDate, targetScore }) => ({ id, name, status, targetDate, targetScore })),
   };
   const input = canonicalJSON({
-    engineVersion: 12, date, profile: planningProfile, subjects: state.subjects.map(({ forecast, ...subject }) => subject), grades: state.grades, exams: state.exams, ielts: normalizeIELTS(state.ielts), sat: normalizeSAT(state.sat), learning: { attempts: normalizeLearning(state.learning).attempts },
+    engineVersion: 13, date, schoolPlan: state.hessen?.plan, courseSettings: state.hessen?.courseSettings, semesterGrading: state.semesterGrading,
+    missed: state.tasks.filter(t => t.examId && !t.completed && (t.date < date || (t.date === date && t.skipped))).map(t => t.id), profile: planningProfile, subjects: state.subjects.map(({ forecast, ...subject }) => subject), grades: state.grades, exams: state.exams, ielts: normalizeIELTS(state.ielts), sat: normalizeSAT(state.sat), learning: { attempts: normalizeLearning(state.learning).attempts },
     universityGoals: normalizeUniversityGoals(state.universityGoals), testJourneyDecision: state.testJourney?.sat?.prepareAnyway === true, testDiagnostics: Object.fromEntries(['sat','ielts'].map(test => [test, { diagnostics: (state.testJourney?.[test]?.diagnostics || []).map(({id,date,checks,answers}) => ({id,date,checks,answered: Object.keys(answers || {}).filter(key => answers[key]?.trim())})), skillConfidence: state.testJourney?.[test]?.skillConfidence }])),
     curriculum: normalizeCurriculum(state.curriculum), recovery: normalizeRecovery(state.recovery),
     abiturChoices: normalizeHessen(state.hessen).examinationSubjects.map(({ slot, subjectId }) => ({ slot, subjectId })),

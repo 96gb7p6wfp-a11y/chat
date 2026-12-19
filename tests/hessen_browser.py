@@ -82,7 +82,7 @@ class HessenSuite:
         self.base = state(page)
         assert self.base['grades'] == []
         assert self.base['hessen']['semesterResults'] == []
-        assert [entry['subjectId'] for entry in self.base['hessen']['examinationSubjects'][2:]] == ['', '', '']
+        assert [entry['subjectId'] for entry in self.base['hessen']['examinationSubjects'][2:]] == ['politics', 'german', 'sport']
         assert self.base['recovery']['records'] == []
         no_overflow(page)
 
@@ -127,8 +127,8 @@ class HessenSuite:
         dialog = page.get_by_role('dialog', name='Mein Abitur 2028', exact=True)
         expect(dialog.locator('.hessen-total')).to_contain_text('Offen')
         dialog.get_by_role('button', name='Prüfungen', exact=True).click()
-        for slot in [3, 4, 5]:
-            expect(dialog.get_by_label(f'{slot}. Prüfungsfach', exact=True)).to_have_value('')
+        for slot, subject in enumerate(['politics', 'german', 'sport'], start=3):
+            expect(dialog.get_by_label(f'{slot}. Prüfungsfach', exact=True)).to_have_value(subject)
         close_dialog(page)
         seed = self.fixture()
         subjects = seed['subjects']
@@ -159,7 +159,7 @@ class HessenSuite:
         expect(dialog.locator('.hessen-total')).to_contain_text('888')
         assert state(page)['grades'] == [], 'Semester scenarios do not create individual grades.'
         expand(dialog, 'Prüfung der Einbringung')
-        expect(dialog.locator('.hessen-validation')).to_contain_text('Fehlende Beleg- und Sonderfallangaben')
+        expect(dialog.locator('.hessen-validation')).to_contain_text('mit der Schule klären')
         expect(dialog.locator('.hessen-validation')).to_contain_text(re.compile('offen', re.I))
         self.shot(page, '02-abitur-explained-scenario')
         page.reload(wait_until='networkidle')

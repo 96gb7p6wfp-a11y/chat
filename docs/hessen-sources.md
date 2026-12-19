@@ -67,15 +67,22 @@ presentations and special-learning colloquia cannot start before 15 May;
 practical exams not before 17 March. Exact school oral appointments remain
 unknown. Existing 2026 school examination records are never overwritten.
 
-## Deliberately incomplete validation
+## GMB profile check on 18 December 2026
 
-`regulatoryValidation.sourcesVerified` records that standard source rules were
-checked. `complete` remains false: the current schema does not contain the
-full E-phase/Q-phase attendance history, continued-language evidence,
-second-language obligation, repeats, authorised exceptions or special
-learning achievements. Own custom subjects can also have unknown task-field
-classification. A personal checkbox does not bypass these missing records.
-The app exposes detected rule risks and missing information separately.
+The [school course table](https://mosbacher-berg.de/sites/mosbacher-berg.de/files/2025-11/info_go.pdf)
+distinguishes § 13 attendance from § 26 inclusion. The GMB profile uses
+English as continued language and Physics as core science, with Informatics
+and Art through at least Q2. History, PoWi, Religion and Sport run through
+Q4. Sport as an exam subject requires three hours. Religion has no minimum
+inclusion count. The official amendment and 2028 decree were retrieved
+again. The consolidated text check above dates from October. The law portal
+did not return the full text during the December review.
+
+The ordinary-path checks require confirmed semester and final exam results,
+attendance evidence and explicit confirmation of the language, E-phase
+and LK prerequisites. Different cohorts, repeated years, exceptional routes,
+substitute course combinations and special learning achievements require
+school review. The calculation does not make an official admission decision.
 
 For reproducibility, source artifacts used in this session had SHA-256:
 

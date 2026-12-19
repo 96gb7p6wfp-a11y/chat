@@ -1,37 +1,34 @@
 # Northstar
 
-An iPhone-first academic and university growth coach, built as a local React
-PWA. Three primary areas turn goals and actual evidence into a realistic next
-action: **Heute**, **Lernen**, **Zukunft**.
-
-The editable starting context is Gymnasium in Hessen, Q1, Mathematics and Physics
-Leistungskurse and Abitur 2028. A new installation does not invent current grades,
-exam results, IELTS/SAT scores, school lessons or exact volleyball times. Existing
-saved grades, timetable entries, achievements and task history remain intact.
+Northstar is an iPhone-first academic and university planner built as a local React PWA.
+It opens directly on the daily plan. A navigation rail and split views make use of
+the extra space on iPad. Existing grades, timetable entries, achievements and task
+history stay in local storage.
 
 ## The experience
 
-- **Heute:** one destination and primary action, the next saved examination or
-  verified university deadline, two further tasks and a small completion bar.
-  Additional tasks, daily history, availability and review stay behind
-  **Tagesplan & Verlauf**.
-- **Lernen:** a vertical menu for weekly planning, daily/weekly school lessons,
-  examinations, grades, backward Abitur planning and current topics.
-  **Rückblick & Organisation** contains weekly review, other deadlines and study
-  allowances. Lessons, exams and commitments share one time budget.
-- **Zukunft:** programme-specific university goals, IELTS/SAT journeys,
-  application roadmaps, activities, projects and personal background. The gear
-  opens settings and JSON backup/restore. Existing university notes and profile
-  editors remain accessible without adding bottom-navigation tabs.
+- **Heute** highlights one learning action, the priority exam and current Abitur
+  status. Two more tasks are visible. Open **Tagesplan & Verlauf** for the rest
+  and to revisit completed work.
+- **Schule** brings together the risk-sorted subject list, course selection,
+  Abitur scenarios, curriculum topics and weekly review.
+- **Plan** shows the week or month and the selected day's agenda. Edit exams,
+  other events, school lessons and study time here.
+- **Zukunft** connects a selected university and programme to the next action,
+  outstanding qualifications, funding, deadlines and application roadmap.
+  The profile also keeps projects, activities, language tests and personal goals.
 
-Four optional onboarding steps create the first plan. All setup can be edited
-later. Initial study allowances are editable planning preferences, not a claim
-about known school hours or actual free time.
+The editable starting profile covers Hessen, Q1, Mathematics and Physics
+Leistungskurse and Abitur 2028. Use the gear for optional setup, appearance and
+JSON backups. Initial study allowances are editable planning preferences.
 
 ## University goals and reliable requirements
 
-Choose UCL, UCLA, UC Berkeley or a custom university, programme, country, entry
-year and priority. UCL and UCLA are separate institutions. Multiple UK, US and
+The editable shortlist starts with UCLA, UC Berkeley, UC San Diego, Goethe
+Universität Frankfurt and Hochschule Mainz. Programmes and the entry year are
+planning choices. The US comparison uses a €50,000 annual budget and a
+user-entered exchange rate. Costs, funding and deadlines retain their source
+years. UCL and custom institutions are also available. UCL and UCLA are separate institutions. Multiple UK, US and
 German goals can remain active together.
 
 Requirements retain an official source URL, institution, programme, entry year,
@@ -60,7 +57,7 @@ See [the growth-coach model and limitations](docs/growth-coach.md).
 
 ## Grades, Abitur and recovery
 
-**Lernen → Noten** supports 0–15 points, written/oral/participation/presentation
+**Schule → Fächer** supports 0–15 points, written/oral/participation/presentation
 and other assessments, dates, Q1–Q4, notes and explicit weighting. Zero is valid.
 Simple, individual-weighted and category-weighted means remain distinct. Missing
 weights keep a weighted calculation open. An undated starting estimate is
@@ -71,12 +68,21 @@ remaining assessments when the selected data and assumptions are sufficient.
 Scenarios expose written/oral contributions, best achievable outcomes and
 impossible targets. Hypothetical results never become actual grades.
 
-**Lernen → Abiturziel** works backward from a target grade or total points using
+**Plan → Prüfungen** links calendar slots to the same live semester model as
+the grade view. The Q1 German and Religion inputs have no dates. They stay
+separate from the grade ledger and yield to dated evidence of the same kind.
+Multiple open examinations show the required weighted mean and a conditional
+lower bound. The study recommendation adapts to progress and available time.
+
+**Schule → Abitur** works backward from a target grade or total points using
 selected 8 LK semester results weighted twice, 24 GK results weighted once and
 five examinations weighted fourfold. Confirmed results stay fixed; Q1–Q4,
 subject targets and reversible what-if overrides show alternative outcomes.
 The official OAVO Annex 10b conversion and published 2028 written examination
-schedule have been checked against current official sources. Arithmetic does
+schedule have been checked against official sources. The GMB plan compares
+eligible course subsets for the 2028 cohort. Use the profile editor to
+confirm prerequisites, adjust the terms, exclude Religion or return to manual
+selection. Existing manually selected rows retain manual mode. Arithmetic does
 not certify that a particular course selection is legally eligible or passed:
 attendance, missing course metadata and special cases still require school
 confirmation. See [Hessen source status](docs/hessen-2028.md).
@@ -132,7 +138,7 @@ test task is added to a daily plan.
 ## Review the supplied Q1 documents
 
 Open **Zukunft → Mein Profil → Deine Q1-Unterlagen**, or
-**Lernen → Prüfungen / Stundenplan → Import prüfen**. The supplied document pack
+**Plan → Prüfungen / Stundenplan → Import prüfen**. The supplied document pack
 contains only the nine personally confirmed 2026 examinations and 19 extracted
 timetable blocks. Review and correct the timetable before saving. Double periods,
 course names, room and teacher abbreviations remain editable. The Tuesday sport
@@ -152,22 +158,20 @@ npm run build
 npm run preview -- --port 4176 --strictPort
 ```
 
-With the production preview running, execute browser checks:
+Run the four-area browser suite against the local preview.
 
 ```sh
 python3 tests/growth_coach_browser.py --url http://127.0.0.1:4176
-python3 tests/coach_upgrade_browser.py --url http://127.0.0.1:4176
-python3 tests/ux_repair_browser.py --url http://127.0.0.1:4176
-python3 tests/personal_tutor_browser.py --url http://127.0.0.1:4176
-python3 tests/hessen_browser.py --url http://127.0.0.1:4176
-python3 tests/responsive_browser.py --url http://127.0.0.1:4176
 ```
 
-The suites use Python Playwright and `/usr/bin/chromium`. They exercise the new
-university/SAT/Abitur/recovery journeys and retained onboarding, grade, task,
-timetable, import and storage flows. Responsive checks include narrow phones,
-light/dark mode and enlarged text. Screenshots and results go to ignored
-`test-results/`. `npm run dev -- --port 5173 --strictPort` starts development.
+This suite uses Python Playwright and `/usr/bin/chromium`. It covers optional
+setup, backup export, saved records, the exam calendar, grade targets, Abitur
+planning, recovery, university goals and SAT preparation. Responsive checks
+include narrow phones, tablet layouts, light and dark modes and enlarged text.
+Screenshots and results go to ignored `test-results/`. Older standalone browser
+scripts still reference earlier layouts and starting data.
+
+`npm run dev -- --port 5173 --strictPort` starts development.
 There are no separate lint or type-check scripts in this JavaScript project.
 
 ## Data, offline use and deployment

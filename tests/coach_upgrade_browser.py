@@ -50,28 +50,20 @@ def select_profile_section(page, label):
         page.get_by_role('tab', name=label, exact=True).click()
 
 def navigate(page, label):
-    primary = {'Lernplan':'Lernen','Fortschritt':'Lernen','Profil':'Zukunft'}.get(label,label)
+    primary = {'Lernplan':'Plan','Fortschritt':'Schule','Lernen':'Schule','Profil':'Zukunft'}.get(label,label)
     primary_nav(page).get_by_role('button', name=primary, exact=True).click()
-    if label == 'Lernplan':
-        open_plan_view(page, 'Woche')
-    elif label == 'Fortschritt':
-        expand(page.locator('.learning-more'), 'Rückblick & Organisation')
-        page.get_by_role('button', name='Wochenrückblick', exact=True).click()
-    elif label == 'Profil':
-        page.locator('.hub-list').get_by_role('button', name=re.compile('Mein Profil')).click()
+    if label == 'Profil':
+        page.locator('.future-hub').get_by_role('button', name='Mein Profil', exact=True).click()
+
 
 def open_plan_view(page, label):
     if label == 'Studienweg':
-        primary_nav(page).get_by_role('button', name='Zukunft', exact=True).click()
-        page.locator('.hub-list').get_by_role('button', name=re.compile('Bewerbungsweg')).click()
+        navigate(page, 'Zukunft')
+        page.get_by_test_id('future-roadmap').click()
         expand(page.locator('.future-hub'), 'Allgemeine Planung für USA & Deutschland')
         return
-    primary_nav(page).get_by_role('button', name='Lernen', exact=True).click()
-    patterns={'Woche':'^Wochenplan$','Stundenplan':'Stundenplan','Prüfungen':'Prüfungen','Termine':'Termine','Lernzeiten':'Lernzeit'}
-    button=page.locator('.learning-menu').get_by_role('button', name=re.compile(patterns[label]))
-    if not button.is_visible():
-        page.locator('.learning-more').evaluate("el=>el.open=true")
-    button.click()
+    navigate(page, 'Plan')
+    page.locator('.plan-screen').get_by_role('button', name='Wochenplan' if label == 'Woche' else label, exact=True).click()
 
 
 def close_dialog(page):

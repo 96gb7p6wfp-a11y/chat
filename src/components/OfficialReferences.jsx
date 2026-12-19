@@ -7,15 +7,15 @@ import { rankCandidateTestDates } from '../test-journeys.js';
 import './official-references.css';
 
 export function UniversityReference({ goal, onApplyAbiturTarget }) {
-  const reference = getOfficialUniversityReference(goal.institutionId);
-  if (!reference || (reference.programmeSpecific && !/computer science|informatik/i.test(goal.programme))) return null;
+  const reference = getOfficialUniversityReference(goal.institutionId, goal.programme);
+  if (!reference) return null;
   const target = reference.facts.find(fact => fact.maxAbiturGrade)?.maxAbiturGrade;
   return <details className="product-details official-reference">
-    <summary>{reference.referenceYear ? `Offizielle Referenz · Eintritt ${reference.referenceYear}` : 'Aktuelle offizielle Hochschulregeln'}</summary>
+    <summary>{reference.referenceYear ? `Offizielle Referenz · Eintritt ${reference.referenceYear}` : 'Offizielle Quellen & Referenzjahre'}</summary>
     <div className="reference-content">
-      <p className="field-help">{reference.note} Geprüft am {formatDate(reference.verifiedAt)}.</p>
-      <dl>{reference.facts.map(fact => <div key={fact.kind}>
-        <dt>{fact.label}</dt><dd>{fact.text}<a href={fact.sourceUrl} target="_blank" rel="noreferrer">Offizielle Quelle <ExternalLink size={13}/></a>{fact.supplementarySourceUrl && <a href={fact.supplementarySourceUrl} target="_blank" rel="noreferrer">Ergänzende Vorgabe <ExternalLink size={13}/></a>}</dd>
+      <p className="field-help">{reference.note || `Referenzwerte für deine Planung. Gültigkeit für ${goal.entryYear} und das gewählte Programm gesondert prüfen.`}</p>
+      <dl>{reference.facts.map(fact => <div key={fact.label}>
+        <dt>{fact.label} <small>· geprüft am {formatDate(fact.verifiedAt)}</small></dt><dd>{fact.text}<a href={fact.sourceUrl} target="_blank" rel="noreferrer">Offizielle Quelle <ExternalLink size={13}/></a>{fact.supplementarySourceUrl && <a href={fact.supplementarySourceUrl} target="_blank" rel="noreferrer">Ergänzende Vorgabe <ExternalLink size={13}/></a>}</dd>
       </div>)}</dl>
       {target && onApplyAbiturTarget && <><Button variant="secondary" onClick={() => onApplyAbiturTarget({ grade: target, referenceOnly: true })}>Als persönliches Abiturziel · {target.toLocaleString('de-DE')}</Button><p className="field-help">Eine bewusste eigene Zielsetzung anhand der Referenz, keine bestätigte Zulassungsvorgabe für {goal.entryYear}.</p></>}
     </div>

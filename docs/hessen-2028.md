@@ -20,7 +20,7 @@ source links and scope in [hessen-sources.md](hessen-sources.md).
   special-case evidence; the calculator never certifies admission or passing.
 - Official Annex 10b grade conversion and backward target scenarios. Own
   what-if assumptions do not replace confirmed semester records.
-- Examination choices 3–5 remain undecided until selected. Published 2028
+- Open slots 3–5 start with PoWi, German and Sport in the personal profile. Published 2028
   written main dates are shown only for selected written subjects. School
   examination records, including known 2026 dates, remain unchanged.
 - Assessment-count planning uses course hours, merged lessons and A/B weeks.
@@ -28,7 +28,7 @@ source links and scope in [hessen-sources.md](hessen-sources.md).
   editable. Sport and mandatory Q3 language communication assessments are
   distinguished from written Klausuren. Undated assessments stay undated.
 - Explicit semester scenarios combine a written pool and continuous classroom
-  performance. Weights require an action. One-third orientation follows
+  performance. The live view labels suggested weights. One-third orientation follows
   § 9(2), remains approximate and does not guarantee the teacher's final mark.
   Required next written result, remaining mean, classroom performance and
   user-defined ranges are calculated from selected assumptions.
@@ -47,7 +47,7 @@ source links and scope in [hessen-sources.md](hessen-sources.md).
 
 The full E-phase/Q-phase attendance history, second-language evidence,
 repeats, special learning achievements and school-authorised exceptions are
-not modeled completely. These gaps keep full eligibility validation open.
+not modeled completely. Northstar checks the ordinary path after personal confirmation of prerequisites. The school decides individual cases.
 
 The complete official Q1/Q2 topic/subtopic/skill catalogue for every subject,
 its mandatory/optional classification, all 2028 prescribed texts/films and
