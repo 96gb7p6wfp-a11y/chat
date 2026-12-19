@@ -1,4 +1,4 @@
-"""Real user journeys for the three-area academic and university growth coach.
+"""Real user journeys for the four-area academic and university growth coach.
 
 Only isolated QA records are used. Source verification remains distinguishable
 from a manual user assertion. Chromium phone emulation is not physical Safari.
@@ -63,23 +63,82 @@ class GrowthSuite:
         data['tasks']=[]
         return data
 
-    def first_launch_and_three_primary_areas(self):
+    def first_launch_and_four_primary_areas(self):
         page=self.page()
         page.get_by_role('button',name='Später einrichten',exact=True).click()
         wait_state(page,'data.onboardingCompleted')
         self.base=state(page)
         assert self.base['grades']==[]
         assert {goal['institutionId'] for goal in self.base['universityGoals']['goals']} == {'ucla','berkeley','ucsd','goethe','mainz'}
-        assert [label.strip() for label in page.locator('.bottom-nav button').all_text_contents()]==['Heute','Lernen','Zukunft']
+        assert [label.strip() for label in page.locator('.bottom-nav button').all_text_contents()]==['Heute','Schule','Plan','Zukunft']
         expect(page.get_by_role('region',name='Dein wichtigster nächster Schritt')).to_be_visible()
         assert page.locator('[data-testid=daily-tasks] .coach-task').count()<=2
         expect(page.locator('.next-action .action-start')).to_be_visible()
         no_overflow(page)
         self.shot(page,'01-home')
 
+    def setup_calendar_and_persistence(self):
+        page=self.page()
+        original=state(page)
+        page.get_by_role('button',name='Profil einrichten',exact=True).click()
+        dialog=page.get_by_role('dialog')
+        for step in range(3):
+            self.shot(page,f'setup-{step}')
+            if step==1:
+                dialog.locator('.setup-subjects summary').first.click()
+                expect(dialog.get_by_label('Mathematik: Kursart',exact=True)).to_have_value('LK')
+            if step==2:
+                dialog.locator('.setup-week summary').first.click()
+                expect(dialog.get_by_label('Montag: verfügbare Lernminuten')).to_be_visible()
+            inspect_layout(page,f'setup-{step}')
+            dialog.get_by_role('button',name='Weiter',exact=True).click()
+        dialog.get_by_role('button',name='Meinen Plan erstellen').click()
+        wait_state(page,'data.onboardingCompleted')
+        saved=state(page)
+        for key in ['grades','hessen','universityGoals','schedule']:
+            assert saved[key]==original[key],key
+        page.get_by_role('button',name='Einstellungen öffnen').click()
+        dialog.get_by_label('Erscheinungsbild').select_option('dark')
+        wait_state(page,'data.profile.theme==="dark"')
+        with page.expect_download() as backup:
+            dialog.get_by_role('button',name='Backup exportieren').click()
+        assert backup.value.suggested_filename.endswith('.json')
+        close_dialog(page)
+        expect(page.get_by_role('heading',name='Heute',exact=True)).to_be_visible()
+        page.get_by_role('button',name=re.compile('Prüfung eintragen')).click()
+        expect(dialog).to_contain_text('Prüfung hinzufügen')
+        dialog.get_by_label('Fach',exact=True).select_option('german')
+        dialog.get_by_label('Halbjahr · optional').select_option('Q1')
+        dialog.get_by_label('Prüfungstitel').fill('Gedichtanalyse')
+        dialog.get_by_label('Prüfungsdatum',exact=True).fill('2026-10-30')
+        dialog.get_by_label('Prüfungsthemen',exact=True).fill('Romantik')
+        dialog.get_by_role('button',name='Lernplan erstellen').click()
+        wait_state(page,'data.exams.some(e=>e.title==="Gedichtanalyse")')
+        navigate(page,'Heute')
+        expect(page.locator('.strategy-rows button').first).to_contain_text('In 2 Tagen')
+        self.shot(page,'today-exam')
+        page.get_by_role('button',name='Wochenplan öffnen').click()
+        page.get_by_role('button',name='Monat anzeigen').click()
+        page.locator('.calendar-dates').get_by_role('button',name=re.compile('30. Oktober')).click()
+        page.locator('.agenda-row.event').filter(has_text='Gedichtanalyse').click()
+        expect(page.locator('.exam-card.is-open')).to_contain_text('Gedichtanalyse')
+        page.reload(wait_until='networkidle')
+        assert state(page)['exams'][0]['topics']==['Romantik']
+        expect(page.locator('html')).to_have_attribute('data-theme','dark')
+        assert state(page)['grades']==original['grades']
+        navigate(page,'Heute')
+        page.locator('.day-check').first.click()
+        wait_state(page,'data.tasks.some(t=>t.completed)')
+        done=next(t for t in state(page)['tasks'] if t['completed'])
+        page.reload(wait_until='networkidle')
+        expand(page.locator('.full-day'),'Tagesplan & Verlauf')
+        page.get_by_role('button',name=f'Abschluss rückgängig: {done["title"]}',exact=True).click()
+        wait_state(page,'!data.tasks.some(t=>t.completed)')
+        self.no_console_errors()
+
     def open_goals(self,page):
         navigate(page,'Zukunft')
-        page.get_by_role('button',name=re.compile('Studienziel wählen|Anforderungen & nächster Schritt')).click()
+        page.get_by_test_id('future-goals').click()
 
     def add_goal(self,page,institution='ucl',priority='high'):
         button=page.get_by_role('button',name=re.compile('^(Studienziel wählen|Ziel ergänzen)$'))
@@ -126,8 +185,19 @@ class GrowthSuite:
         expect(page.locator('.university-comparison')).to_contain_text('UCLA')
         assert state(page)['grades']==before['grades']
         self.shot(page,'02-university-comparison')
+        navigate(page,'Zukunft')
+        expect(page.locator('.journey-destination h2>span')).to_contain_text('UCL')
+        expect(page.get_by_test_id('future-next')).to_be_visible()
+        expect(page.get_by_test_id('future-roadmap')).to_contain_text('Nachweise')
+        page.get_by_label('Studienziel anzeigen').select_option(index=1)
+        expect(page.locator('.journey-destination h2>span')).to_contain_text('UCLA')
+        expect(page.get_by_test_id('future-next')).to_contain_text('Fachvorgabe prüfen')
+        page.get_by_test_id('future-next').click()
+        expect(page.get_by_role('dialog',name='Anforderung prüfen')).to_contain_text('Naturwissenschaften')
+        close_dialog(page)
+        close_dialog(page)
         navigate(page,'Heute')
-        expect(page.locator('.destination-link')).to_contain_text('UCL')
+        expect(page.get_by_role('button',name=re.compile('Studienziel.*UCL'))).to_be_visible()
         assert not re.search(r'\d+\s*%.*(?:Zulassung|admission)',page.locator('body').inner_text(),re.I)
         page.reload(wait_until='networkidle')
         assert len(state(page)['universityGoals']['goals'])==2
@@ -149,7 +219,7 @@ class GrowthSuite:
         self.open_goals(page)
         self.add_goal(page,'ucla')
         navigate(page,'Zukunft')
-        page.get_by_role('button',name=re.compile('IELTS & SAT')).click()
+        page.get_by_role('button',name='IELTS & SAT',exact=True).click()
         page.get_by_role('group',name='Test wählen').get_by_role('button',name='SAT',exact=True).click()
         expect(page.locator('.journey-step-content')).to_contain_text('kein Schwerpunkt')
         assert not any(task.get('satSkill') for task in state(page)['tasks'] if task['date']==TODAY and not task.get('skipped'))
@@ -205,7 +275,7 @@ class GrowthSuite:
         page.clock.set_fixed_time(datetime(2026,10,26,8,0,tzinfo=timezone.utc))
         page.reload(wait_until='networkidle')
         navigate(page,'Zukunft')
-        page.get_by_role('button',name=re.compile('IELTS & SAT')).click()
+        page.get_by_role('button',name='IELTS & SAT',exact=True).click()
         page.get_by_role('group',name='Test wählen').get_by_role('button',name='SAT',exact=True).click()
         page.get_by_role('group',name='Vorbereitungsschritt').get_by_role('button',name=re.compile('Termin & Anmeldung')).click()
         provider=page.locator('.journey-registration .official-reference')
@@ -231,8 +301,8 @@ class GrowthSuite:
         seed['hessen']['examinationSubjects']=[{'slot':index+1,'subjectId':subject,'points':None,'status':'scenario','mode':'written' if index<3 else 'oral'} for index,subject in enumerate(['mathematics','physics','politics','german','sport'])]
         page=self.page(seed,dark=True)
         original=copy.deepcopy(state(page)['hessen'])
-        navigate(page,'Lernen')
-        page.get_by_role('button',name='Abiturziel',exact=True).click()
+        navigate(page,'Schule')
+        page.get_by_role('navigation',name='Schulbereiche').get_by_role('button',name='Abitur',exact=True).click()
         region=page.get_by_role('region',name='Abitur rückwärts planen')
         region.get_by_label('Abiturnote als Ziel',exact=True).select_option('1.5')
         if region.get_by_text('Vorläufige Notenumrechnung',exact=True).count():
@@ -259,7 +329,8 @@ class GrowthSuite:
 
     def grade_setback_creates_specific_recovery(self):
         page=self.page(self.fixture())
-        open_plan_view(page,'Prüfungen')
+        navigate(page,'Plan')
+        page.get_by_role('navigation',name='Planbereiche').get_by_role('button',name='Prüfungen',exact=True).click()
         page.locator('.exam-card').filter(has_text='Englisch Q1 · isolierter Test').get_by_role('button',name='Wie lief deine Klausur?',exact=True).click()
         dialog=page.get_by_role('dialog',name='Deine Klausur',exact=True)
         dialog.get_by_role('button',name='Schlecht',exact=True).click()
@@ -297,17 +368,19 @@ class GrowthSuite:
             expect(page.locator('.exam-strategy')).to_contain_text('7,75')
             no_overflow(page)
             page.get_by_text('Noten und Gewichtung bearbeiten',exact=True).click()
-            page.get_by_role('dialog').get_by_role('button',name='Erste Note eintragen',exact=True).click()
+            page.get_by_role('dialog').get_by_role('button',name='Note eintragen',exact=True).click()
             page.get_by_label('Punkte (0–15)',exact=True).fill('12')
             page.get_by_label('Leistungsart',exact=True).select_option('oral')
             page.get_by_role('button',name='Note speichern').click()
             expect(page.get_by_role('dialog')).to_contain_text('Im Kalender nötig 14')
             close_dialog(page)
+            german=page.get_by_role('button',name='Deutsch: Noten und Ziel berechnen',exact=True)
+            expect(german.locator('.course-required')).to_have_text('14')
+            no_overflow(page)
             navigate(page,'Heute')
             expect(focus).to_contain_text('Mindestens 14')
             page.locator('.strategy-rows button').nth(1).click()
-            page.get_by_text('Kursprofil & Ergebnisse',exact=True).click()
-            page.get_by_text('Abiturplan öffnen',exact=True).click()
+            page.get_by_role('button',name='Abiturplan öffnen',exact=True).click()
             course=page.locator('.course-plan')
             expect(course).to_contain_text('30 GK geplant')
             course.locator('summary').first.click()
@@ -323,12 +396,19 @@ class GrowthSuite:
             assert not restored['hessen']['semesterResults']
             self.no_console_errors()
 
-    def three_area_mobile_layout(self):
+    def four_area_mobile_layout(self):
         for width,dark,large in [(320,False,True),(320,True,True),(360,False,False),(375,True,False),(390,False,False),(430,True,False),(768,False,True),(1280,True,False)]:
             page=self.page(self.fixture(),width=width,dark=dark,large=large)
-            for label in ['Heute','Lernen','Zukunft']:
+            for label in ['Heute','Schule','Plan','Zukunft']:
                 primary_nav(page).get_by_role('button',name=label,exact=True).click()
                 inspect_layout(page,f'growth-{width}-{dark}-{large}-{label}')
+                if label=='Heute':
+                    hero=page.locator('.next-action').bounding_box()
+                    assert hero['width']>=min(270,width*.80), (width,hero)
+                if label=='Plan':
+                    # A CSS grid collision can squeeze words into single letters without page overflow.
+                    row=page.locator('.agenda-description').first.bounding_box()
+                    assert row['width']>=125,(width,row)
                 scrolling=page.evaluate("""() => [...document.querySelectorAll('main *')].filter(el => el.getClientRects().length && !el.closest('details:not([open])') && ['auto','scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1).map(el=>({class:el.className,width:el.clientWidth,scroll:el.scrollWidth}))""")
                 assert not scrolling,(width,label,scrolling)
             self.shot(page,f'08-hubs-{width}-{dark}-{large}')
@@ -344,9 +424,9 @@ def main():
     parser.add_argument('--case')
     args=parser.parse_args()
     RESULTS.mkdir(parents=True,exist_ok=True)
-    cases=['first_launch_and_three_primary_areas','university_goal_source_gap_and_next_action','sat_decision_diagnostic_bluebook_and_preparation','abitur_backward_target_and_what_if','grade_setback_creates_specific_recovery','strategy_recalculates','three_area_mobile_layout','no_console_errors']
+    cases=['first_launch_and_four_primary_areas','setup_calendar_and_persistence','university_goal_source_gap_and_next_action','sat_decision_diagnostic_bluebook_and_preparation','abitur_backward_target_and_what_if','grade_setback_creates_specific_recovery','strategy_recalculates','four_area_mobile_layout','no_console_errors']
     if args.case and args.case not in cases: parser.error('Unknown case')
-    selected=cases if not args.case else ['first_launch_and_three_primary_areas',args.case]
+    selected=cases if not args.case else ['first_launch_and_four_primary_areas',args.case]
     results=[]
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])

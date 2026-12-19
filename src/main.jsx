@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, CalendarDays, Check, Compass, Plus, Sun, BookOpen, GraduationCap } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, Compass, Settings, Plus, Sun, BookOpen, GraduationCap } from 'lucide-react';
 import { addTask, ensureDailyPlan, getDailyPlan, localDateKey, normalizeData, removeTask, saveSchedule, saveTaskNotes, saveTaskReview, shiftDate, skipTask, toggleTask, moveTask, editTask, replaceTask, startTopicPractice } from './coach.js';
+import Plan from './components/Plan.jsx';
 import Today from './components/Today.jsx';
 import GuidedLearning from './components/GuidedLearning.jsx';
 import { subjectLabel, categoryLabel } from './i18n.js';
@@ -9,6 +10,7 @@ import { loadData, MAX_BACKUP_BYTES, parseBackup, saveData, serializeBackup, STO
 import LearningHub from './components/LearningHub.jsx';
 import FutureHub from './components/FutureHub.jsx';
 import { upgradeStrategy } from './strategy.js';
+import { ProfileSettings } from './components/Profile.jsx';
 import Onboarding from './components/Onboarding.jsx';
 import SchoolImport from './components/SchoolImport.jsx';
 import { StudyDialog, StudyDock, StudyLauncher, StudySaved } from './components/StudyTimer.jsx';
@@ -18,12 +20,18 @@ import '@fontsource/dm-sans/latin-400.css';
 import '@fontsource/dm-sans/latin-500.css';
 import '@fontsource/dm-sans/latin-600.css';
 import '@fontsource/dm-sans/latin-700.css';
+import '@fontsource/libre-caslon-display/latin-400.css';
 import './styles.css';
 import './semantic.css';
 import './growth-shell.css';
 import { getCurrentLearningTopics } from './curriculum.js';
 
-const NAV = [{ id:'today', label:'Heute', icon:Sun }, { id:'learn', label:'Lernen', icon:BookOpen }, { id:'future', label:'Zukunft', icon:GraduationCap }];
+const NAV = [
+  { id: 'today', label: 'Heute', icon: Sun },
+  { id: 'school', label: 'Schule', icon: BookOpen },
+  { id: 'plan', label: 'Plan', icon: CalendarDays },
+  { id: 'future', label: 'Zukunft', icon: GraduationCap },
+];
 const goalLabel = task => task.linkedGoal || ({academics:'Stärkere Noten für das Abitur',language:'Sprachlich auf das Studium vorbereiten',university:'Bewerbungen gezielt vorbereiten',activity:'Ein belegbares Bewerbungsprofil aufbauen',review:'Deinen Weg zum Studium realistisch gestalten'}[task.category] || 'Dein Studienweg');
 function browserStorage() { try { return window.localStorage; } catch { return null; } }
 function safeResource(value) { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.href : null; } catch { return null; } }
@@ -33,7 +41,7 @@ function storageWarning(message) {
   if (/preserved/i.test(message)) return 'Dein gespeicherter Plan konnte nicht gelesen werden. Das Original wurde gesichert; du kannst es herunterladen.';
   return 'Der Gerätespeicher ist nicht verfügbar. Sichere deine Daten, bevor du die App schließt.';
 }
-function activeTab() { const hash = location.hash.slice(1); return NAV.some(item => item.id === hash) ? hash : ['plan','progress'].includes(hash) ? 'learn' : ['profile','pathway'].includes(hash) ? 'future' : 'today'; }
+function activeTab() { const hash = location.hash.slice(1); return NAV.some(item => item.id === hash) ? hash : ['learn','progress'].includes(hash) ? 'school' : ['profile','pathway'].includes(hash) ? 'future' : 'today'; }
 function downloadOriginal(key = STORAGE_KEY) {
   const original = browserStorage()?.getItem(key);
   if (!original) return;
@@ -62,13 +70,15 @@ function App() {
   const [routeEpoch,setRouteEpoch] = useState(0);
   const [profileSection, setProfileSection] = useState('Goals');
   const [progressSubjectId, setProgressSubjectId] = useState('');
-  const [planView, setPlanView] = useState(location.hash === '#progress' ? 'grades' : location.hash === '#plan' ? 'week' : 'overview');
+  const [planView, setPlanView] = useState('week');
+  const [planExam, setPlanExam] = useState();
+  const [schoolView, setSchoolView] = useState('grades');
   const [futureView, setFutureView] = useState(location.hash === '#profile' ? 'profile' : location.hash === '#pathway' ? 'roadmap' : 'overview');
   const [futureTest, setFutureTest] = useState('sat');
   const [planPathway, setPlanPathway] = useState(null);
   const [selectedDay, setSelectedDay] = useState(today);
   const previousToday = useRef(today);
-  const [setupOpen, setSetupOpen] = useState(!boot.data.onboardingCompleted && !boot.warning);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
   const [storageMessage, setStorageMessage] = useState(storageWarning(boot.warning));
@@ -82,16 +92,21 @@ function App() {
   useEffect(() => { const timer = setInterval(() => setClock(new Date()), 30000); const resume = () => setClock(new Date()); window.addEventListener('focus', resume); return () => { clearInterval(timer); window.removeEventListener('focus',resume); }; }, []);
   useEffect(() => { const oldToday = previousToday.current; previousToday.current = today; setSelectedDay(current => current === oldToday ? today : current); setData(current => ensureDailyPlan(current,today)); }, [today]);
   useEffect(() => { if (!canPersist) return; const result = saveData(data,browserStorage()); setStorageMessage(result.ok ? recoveryNotice : 'Deine letzten Änderungen konnten nicht gespeichert werden. Lade vor dem Schließen eine Sicherung herunter.'); }, [data,canPersist,recoveryNotice]);
-  useEffect(() => { document.documentElement.dataset.theme = data.profile.theme || 'system'; const media = matchMedia('(prefers-color-scheme: dark)'); const update = () => { const dark = data.profile.theme === 'dark' || (data.profile.theme !== 'light' && media.matches); document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark ? '#111317' : '#f8f9fb'); }; update(); media.addEventListener('change',update); return () => media.removeEventListener('change',update); }, [data.profile.theme]);
+  useEffect(() => { document.documentElement.dataset.theme = data.profile.theme || 'system'; const media = matchMedia('(prefers-color-scheme: dark)'); const update = () => { const dark = data.profile.theme === 'dark' || (data.profile.theme !== 'light' && media.matches); document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark ? '#101b19' : '#f8f8f4'); }; update(); media.addEventListener('change',update); return () => media.removeEventListener('change',update); }, [data.profile.theme]);
   useEffect(() => { const handle = () => setTab(activeTab()); window.addEventListener('hashchange',handle); return () => window.removeEventListener('hashchange',handle); }, []);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''),4000); return () => clearTimeout(timer); }, [toast]);
 
   function notify(message) { setToast(message); }
   function update(updater) { setData(current => ensureDailyPlan(typeof updater === 'function' ? updater(current) : updater,selectedDay,today)); }
-  function navigate(next) { let target=next; if(next==='progress'){setPlanView('grades');target='learn';} else if(next==='plan'){target='learn';} else if(next==='profile'){target='future';} if(target!=='learn')setProgressSubjectId(''); setTab(target);location.hash=target;window.scrollTo({top:0,behavior:'instant'}); }
-  function mainNavigate(next) { setRouteEpoch(value=>value+1); if(next==='today'){setSelectedDay(today);setData(current=>ensureDailyPlan(current,today));} if(next==='learn'){setPlanView('overview');setProgressSubjectId('');} if(next==='future')setFutureView('overview');navigate(next); }
-  function openFuture(view='overview'){setFutureView(view);navigate('future');}
-  function openProgress(subjectId = '') { setProgressSubjectId(data.subjects.some(subject => subject.id === subjectId) ? subjectId : ''); navigate('progress'); }
+  function navigate(target) {
+    if (target !== 'school') setProgressSubjectId('');
+    setTab(target);
+    location.hash = target;
+    window.scrollTo({top:0, behavior:'instant'});
+  }
+  function mainNavigate(next) { setRouteEpoch(value=>value+1); if(next==='today'){setSelectedDay(today);setData(current=>ensureDailyPlan(current,today));} if(next==='school'){setSchoolView('grades');setProgressSubjectId('');} if(next==='plan'){setPlanExam(undefined);setPlanView('week');} if(next==='future'){setFutureView('overview');setProfileSection('Goals');}navigate(next); }
+  function openFuture(view='overview'){if (tab === 'future') setRouteEpoch(value => value + 1);setFutureView(view);navigate('future');}
+  function openProgress(subjectId = '') { setProgressSubjectId(data.subjects.some(subject => subject.id === subjectId) ? subjectId : ''); setSchoolView('grades'); navigate('school'); }
   function practiceTopic(topic) {
     try { const next = startTopicPractice(data, topic, today); setData(next.state); setSelectedDay(today); navigate('today'); setModal({ type: 'task', id: next.task.id }); }
     catch (error) { notify(error.message || 'Dieses Thema konnte noch nicht eingeplant werden.'); }
@@ -104,7 +119,7 @@ function App() {
   }
   function applyUniversityAbiturTarget(target) {
     update(current=>({...current,abiturTarget:{...current.abiturTarget,mode:'grade',targetGrade:target.grade}}));
-    setPlanView('abitur');setModal(null);navigate('learn');notify(target.referenceOnly ? 'Die Referenz ist als dein persönliches Abiturziel übernommen.' : 'Dein bestätigtes Hochschulziel ist als Abiturziel übernommen.');
+    setModal(null);showPlan('abitur');notify(target.referenceOnly ? 'Die Referenz ist als dein persönliches Abiturziel übernommen.' : 'Dein bestätigtes Hochschulziel ist als Abiturziel übernommen.');
   }
   function chooseDay(date) { setSelectedDay(date); setData(current => ensureDailyPlan(current,date,today)); navigate('today'); }
   function completeTask(task) { if (task.date > today) { notify('Künftige Aufgaben sind eine Vorschau. Schließe sie am jeweiligen Tag ab.'); return; } const now = new Date(); update(current => toggleTask(current.study?.active?.taskId === task.id ? finishStudy(current,now) : current,task.id,now)); if (!task.completed) notify('Geschafft. Dein Fortschritt ist gespeichert.'); }
@@ -118,7 +133,18 @@ function App() {
     event.target.value = '';
   }
   function restoreBackup() { const next = ensureDailyPlan(upgradeStrategy(modal.data),today); const result = saveData(next,browserStorage()); if (!result.ok) { notify(result.error || 'Die Wiederherstellung konnte nicht gespeichert werden. Dein aktueller Plan bleibt erhalten.'); return; } setCanPersist(true); setData(next); setStorageMessage(''); setRecoveryNotice(''); setModal(null); setSetupOpen(false); notify('Sicherung wiederhergestellt.'); }
-  function showPlan(view = 'week') { const next=typeof view==='string'?view:'week'; if(next==='roadmap'){openFuture('roadmap');return;}setPlanView(next);setProgressSubjectId('');navigate('learn'); }
+  function showPlan(view = 'week', examId) {
+    if (view === 'roadmap') return openFuture('roadmap');
+    if (['grades','progress','topics','abitur'].includes(view)) {
+      setSchoolView(view);
+      setProgressSubjectId('');
+      navigate('school');
+    } else {
+      setPlanExam(examId);
+      setPlanView(typeof view === 'string' ? view : 'week');
+      navigate('plan');
+    }
+  }
   function skipToday(task) { update(current => skipTask(current.study?.active?.taskId === task.id ? finishStudy(current,new Date()) : current,task.id));setModal(null);notify('Für heute ausgelassen. Dein Lernplan ist angepasst.'); }
   function showLinkedGoal(task) { setPlanPathway(task.roadmapItemId?.startsWith('Germany-')?'Germany':'USA');setModal(null);openFuture('roadmap'); }
   function showEvents() { setModal(null);showPlan('events'); }
@@ -144,26 +170,47 @@ function App() {
     update(current => startStudy(finishStudy(current,now),task,now,modal.minutes));openFocus();
   }
 
+  const brand = <a className="brand" aria-label="Northstar" href="#today" onClick={() => mainNavigate('today')}>
+    <svg viewBox="0 0 40 40" width="31" height="31" aria-hidden="true">
+      <circle cx="20" cy="20" r="15" stroke="currentColor" strokeWidth="1.3" opacity=".48" fill="none"/>
+      <path d="M20 0L24 16L40 20L24 24L20 40L16 24L0 20L16 16Z" fill="currentColor"/>
+      <path d="M20 3V20L23 17M37 20H20L23 23M20 37V20L17 23M3 20H20L17 17" fill="#b5dac8"/>
+    </svg><span>Northstar</span>
+  </a>;
+  const stage = <>{data.profile.schoolYear} · Abitur {data.profile.graduationYear}</>;
+  const settings = <button className="ns-settings" aria-label="Einstellungen öffnen" onClick={() => setModal({type:'settings'})}><Settings size={20} strokeWidth={1.7}/><span>Einstellungen</span></button>;
+  const links = NAV.map(({id,label,icon:Icon}) => <button key={id} onClick={() => mainNavigate(id)} aria-current={tab === id ? 'page' : undefined} className={`nav-item ${tab === id ? 'active' : ''}`}><Icon size={22} strokeWidth={tab === id ? 2 : 1.65}/><span>{label}</span></button>);
+  const settingsProps = { data, onChange:update, onRestartSetup:()=>{setModal(null);setSetupOpen(true);},
+    onExport:exportData, onImport:()=>importRef.current?.click() };
+  const common = { data, today, onChange:update, notify, onPractice:practiceTopic, onEditGrades:openProgress,
+    onOpenFuture:openFuture, onSelectDay:chooseDay, onOpenProfile:openProfile,
+    onOpenTask:task=>setModal({type:'task',id:task.id}),
+    onOpenSchoolImport:(section='overview')=>setModal({type:'schoolImport',section}) };
   return <div className={`app-shell ${activeStudy ? 'has-active-study' : ''}`}>
-    <aside className="desktop-sidebar"><a className="brand" href="#today" onClick={() => mainNavigate('today')}><Compass size={25} strokeWidth={1.6}/><span>Northstar</span></a><p className="sidebar-caption">Dein nächster guter Schritt.</p><nav aria-label="Hauptnavigation">{NAV.map(({id,label,icon:Icon}) => <button key={id} onClick={() => mainNavigate(id)} aria-current={tab === id ? 'page' : undefined} className={`nav-item ${tab === id ? 'active' : ''}`}><Icon size={19}/>{label}</button>)}</nav><div className="sidebar-footer"><span className="sidebar-stage">{data.profile.schoolYear} · Hessen</span><p>Kleine Schritte.<br/>Mehr Möglichkeiten.</p><span className="local-caption">{storageMessage ? 'Sicherung empfohlen' : 'Auf diesem Gerät gespeichert'}</span></div></aside>
+    <aside className="desktop-sidebar">{brand}<nav aria-label="Hauptnavigation">{links}</nav>
+      <div className="rail-foot"><span>{stage}</span>{settings}</div>
+    </aside>
     <main className="main-content" id="main-content">
-      <header className="mobile-brand"><a className="brand" href="#today" onClick={() => mainNavigate('today')}><Compass size={21} strokeWidth={1.7}/><span>Northstar</span></a><span>{data.profile.schoolYear} · Abitur {data.profile.graduationYear}</span></header>
+      <header className="mobile-brand">{brand}<span>{stage}</span>{settings}</header>
       {storageMessage && <div className="storage-notice" role="alert"><p>{storageMessage}</p><button onClick={exportData}>Sicherung exportieren</button>{boot.recoveryKey && <button onClick={() => downloadOriginal(boot.recoveryKey)}>Originaldaten herunterladen</button>}</div>}
       {data.demo && !setupOpen && <div className="demo-banner"><span>Beispielplan · eigene Angaben eintragen</span><button onClick={() => setSetupOpen(true)}>Einrichten <ArrowRight size={14}/></button></div>}
       {tab === 'today' && <Today data={data} today={today} date={selectedDay} plan={dailyPlan} onChange={update}
         onOpenTask={task => setModal({type:'task',id:task.id})} onComplete={completeTask}
         onTime={() => setModal({type:'time'})} onAdd={() => setModal({type:'addTask'})}
-        onPlan={showPlan} onProgress={openProgress} onProfile={openProfile}
-        onFuture={openFuture} onPurpose={() => setModal({type:'purpose'})} onChooseDay={chooseDay}/>}
-      {tab === 'learn' && <LearningHub onEditGrades={openProgress} onOpenFuture={openFuture} key={`${planView}-${progressSubjectId}-${routeEpoch}`} data={data} today={today} initialView={planView} initialSubjectId={progressSubjectId} onChange={update} notify={notify} onPractice={practiceTopic} onSelectDay={chooseDay} onOpenProfile={openProfile} onOpenTask={task=>setModal({type:'task',id:task.id})} onOpenSchoolImport={(section='overview')=>setModal({type:'schoolImport',section})}/>}
-      {tab === 'future' && <FutureHub key={`${futureView}-${profileSection}-${futureTest}-${routeEpoch}`} initialView={futureView} initialSection={profileSection} initialTest={futureTest} initialPathway={planPathway||data.profile.pathways[0]} data={data} today={today} onChange={update} notify={notify} onLearn={learnSubject} onApplyAbiturTarget={applyUniversityAbiturTarget} onPractice={practiceTopic} onSelectDay={chooseDay} onOpenTask={task=>setModal({type:'task',id:task.id})} onOpenProfile={openProfile} onOpenProgress={openProgress} onOpenSchedule={()=>showPlan('schedule')} onOpenSchoolImport={(section='overview')=>setModal({type:'schoolImport',section})} onRestartSetup={()=>setSetupOpen(true)} onExport={exportData} onImport={()=>importRef.current?.click()}/>}
+        onPlan={showPlan} onExam={id=>showPlan('exams',id)} onProgress={openProgress}
+        onFuture={openFuture} onSetup={!data.onboardingCompleted && !boot.warning && !data.demo ? () => setSetupOpen(true) : null}
+        onDismissSetup={() => update(current => ({...current,onboardingCompleted:true}))} onPurpose={() => setModal({type:'purpose'})} onChooseDay={chooseDay}/>}
+      {tab === 'school' && <LearningHub {...common} key={`${schoolView}-${progressSubjectId}-${routeEpoch}`} initialView={schoolView} initialSubjectId={progressSubjectId} onPlan={showPlan}/>}
+      {tab === 'plan' && <Plan {...common} key={`${planView}-${routeEpoch}`} hub embedded initialExamId={planExam} initialView={planView} onViewChange={next => { if (next === 'roadmap') openFuture('roadmap'); }}/>}
+      {tab === 'future' && <FutureHub key={`${futureView}-${profileSection}-${futureTest}-${routeEpoch}`} initialView={futureView} initialSection={profileSection} initialTest={futureTest} initialPathway={planPathway||data.profile.pathways[0]} today={today} notify={notify} onLearn={learnSubject} onApplyAbiturTarget={applyUniversityAbiturTarget} onPractice={practiceTopic} onSelectDay={chooseDay} onOpenTask={task=>setModal({type:'task',id:task.id})} onOpenProfile={openProfile} onOpenProgress={openProgress} onOpenSchedule={()=>showPlan('schedule')} onOpenSchoolImport={(section='overview')=>setModal({type:'schoolImport',section})} {...settingsProps}/>}
 
     </main>
-    <nav className="bottom-nav" aria-label="Hauptnavigation mobil">{NAV.map(({id,label,icon:Icon}) => <button key={id} onClick={() => mainNavigate(id)} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'active' : ''}><Icon size={22} strokeWidth={tab === id ? 2 : 1.6}/><span>{label}</span></button>)}</nav>
+    <nav className="bottom-nav" aria-label="Hauptnavigation mobil">{links}</nav>
     <input type="file" ref={importRef} accept="application/json,.json" aria-label="Northstar-Sicherung importieren" className="visually-hidden" onChange={importData}/>
     {toast && <div className="toast" role="status"><Check size={16}/>{toast}</div>}
+    {modal?.type === 'settings' && <Modal title="Einstellungen" onClose={() => setModal(null)}><ProfileSettings {...settingsProps}/></Modal>}
     {setupOpen && <Onboarding data={data} today={today} onFinish={finishSetup} onClose={() => { if (!data.onboardingCompleted) update(current => ({...current,onboardingCompleted:true})); setSetupOpen(false); }}/>}
-    {taskModal && !setupOpen && <TaskDetail key={taskModal.id} task={taskModal} data={data} today={today} onClose={() => setModal(null)} onSave={(notes,review) => update(current => saveTaskReview(saveTaskNotes(current,taskModal.id,notes),taskModal.id,review))} onComplete={() => completeTask(taskModal)} onSkip={() => skipToday(taskModal)} onRemove={() => setModal({type:'removeTask',id:taskModal.id})} onOpenProfile={openProfile} onStartStudy={minutes => beginFocus(taskModal,minutes)} onOpenStudy={openFocus} onGoal={() => showLinkedGoal(taskModal)} onEvents={showEvents} onProgress={() => {setModal(null);navigate('progress');}} onChange={update} onEdit={() => setModal({type:'editTask',id:taskModal.id})} onReschedule={() => setModal({type:'moveTask',id:taskModal.id})} onReplace={() => {try {update(replaceTask(data,taskModal.id));setModal(null);notify('Eine passende Alternative ist eingeplant. Deine bisherigen Notizen bleiben erhalten.');} catch(error) {notify(error.message);}}}/>}
+    {taskModal && !setupOpen && <TaskDetail key={taskModal.id} task={taskModal} data={data} today={today} onClose={() => setModal(null)} onSave={(notes,review) => update(current => saveTaskReview(saveTaskNotes(current,taskModal.id,notes),taskModal.id,review))} onComplete={() => completeTask(taskModal)} onSkip={() => skipToday(taskModal)} onRemove={() => setModal({type:'removeTask',id:taskModal.id})} onOpenProfile={openProfile} onStartStudy={minutes => beginFocus(taskModal,minutes)} onOpenStudy={openFocus} onGoal={() => showLinkedGoal(taskModal)} onEvents={showEvents} onProgress={() => {setModal(null);showPlan('progress');}} onChange={update} onEdit={() => setModal({type:'editTask',id:taskModal.id})} onReschedule={() => setModal({type:'moveTask',id:taskModal.id})} onReplace={() => {try {update(replaceTask(data,taskModal.id));setModal(null);notify('Eine passende Alternative ist eingeplant. Deine bisherigen Notizen bleiben erhalten.');} catch(error) {notify(error.message);}}}/>}
     <StudyDock data={data} onOpen={openFocus} onPause={() => update(current => pauseStudy(current,new Date()))} onResume={() => update(current => resumeStudy(current,new Date()))} onFinish={() => endFocus()} onExpire={() => endFocus(true)}/>
     {modal?.type === 'focus' && activeStudy && <StudyDialog data={data} onClose={() => setModal(null)} onPause={() => update(current => pauseStudy(current,new Date()))} onResume={() => update(current => resumeStudy(current,new Date()))} onFinish={() => endFocus()} onDiscard={() => setModal({type:'discardFocus'})} onTask={openFocusTask}/>}
     {modal?.type === 'focusSaved' && <StudySaved task={data.tasks.find(task => task.id === modal.id)} seconds={modal.seconds} onClose={() => setModal(null)} onTask={() => setModal({type:'task',id:modal.id})} onComplete={() => {const task = data.tasks.find(item => item.id === modal.id);if(task)completeTask(task);setModal(null);}}/>}

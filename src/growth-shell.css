@@ -1,5 +1,3 @@
-/* Final shell rules: ordinary navigation wraps rather than creating carousels. */
-.bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tabs-scroll{overflow:visible;flex-wrap:wrap;gap:8px}
 .tabs-scroll .segmented{width:100%;min-width:0;flex-wrap:wrap}
 .tabs-scroll .segmented>button,.tabs-scroll>button{white-space:normal;min-width:0;flex:1 1 6rem;overflow-wrap:anywhere}
@@ -9,3 +7,83 @@
 .segmented>button{white-space:normal;min-width:0;overflow-wrap:anywhere}
 .hub-detail-header,.hub-list,.action-home,.growth-hub{min-width:0}
 .hub-row,.destination-link,.next-deadline{max-width:100%}
+
+/* Page frame */
+.app-shell {
+  --gutter:clamp(16px,5vw,32px);
+  --rail:0px;
+  padding-inline-start:var(--rail);
+}
+.app-shell .main-content {
+  margin:0 auto;
+  max-width:calc(1120px + 2 * var(--gutter));
+  padding: max(10px,env(safe-area-inset-top)) max(var(--gutter),env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) max(var(--gutter),env(safe-area-inset-left));
+}
+.app-shell.has-active-study .main-content { padding-bottom:calc(204px + env(safe-area-inset-bottom)) }
+.app-shell .main-content > :not(.mobile-brand) { max-width:none }
+.mobile-brand { gap:8px; padding:0 0 12px }
+.mobile-brand > span { margin-left:auto; font-size:.75rem; font-weight:500 }
+.brand { letter-spacing:-.8px; font-size:1.13rem; gap:6px; min-height:44px }
+.ns-settings { display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; gap:9px; color:var(--muted); font-size:.875rem; border-radius:14px }
+.ns-settings:hover { background:var(--surface-alt); color:var(--accent-ink) }
+.mobile-brand .ns-settings { margin-right:-9px }
+.mobile-brand .ns-settings span { display:none }
+.ns-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0 }
+.ns-heading h1 { font:400 clamp(2.875rem,6.8vw,3.8rem)/1.07 var(--display); letter-spacing:-.035em; margin:0 }
+.ns-heading .button { border-radius:24px; padding-inline:16px }
+.bottom-nav { box-shadow:0 -4px 24px #152f2c04; padding-top:5px }
+.bottom-nav > button { position:relative; font-size:.72rem; gap:4px; font-weight:500; min-height:54px }
+.bottom-nav > button.active::before { content:''; position:absolute; top:-6px; width:32px; height:3px; border-radius:4px; background:var(--accent) }
+.modal-backdrop { background:#091e1c66 }
+.modal-header { padding-block:12px }
+.modal-header h2 { font-size:1.125rem; line-height:1.3; letter-spacing:-.035em }
+.modal-header .icon-button { border-radius:50%; background:var(--surface-alt) }
+.modal .field :is(input,textarea,select) { font-size:1rem }
+.modal .sheet-footer .button { min-height:48px; border-radius:16px }
+@media (min-width:760px) {
+  .app-shell { --rail:calc(94px + env(safe-area-inset-left)); --gutter:clamp(24px,3.4vw,48px) }
+  .app-shell .main-content { padding-block:max(40px,env(safe-area-inset-top)) 60px; padding-left:var(--gutter) }
+  .app-shell .desktop-sidebar {
+    width:var(--rail); overflow-y:auto; gap:clamp(30px,7vh,80px);
+    padding:max(38px,env(safe-area-inset-top)) 11px max(24px,env(safe-area-inset-bottom)) calc(11px + env(safe-area-inset-left));
+  }
+  .rail-foot { margin-top:auto; display:grid; gap:8px; color:var(--muted) }
+  .rail-foot>span { font-size:.78rem; padding-left:14px }
+  .desktop-sidebar nav { gap:10px }
+  .desktop-sidebar .nav-item { font-size:1rem; letter-spacing:-.02em; border-radius:15px; font-weight:500 }
+  .desktop-sidebar .nav-item.active { font-weight:650; background:var(--accent-soft) }
+  .app-shell .focus-dock { left:calc(50% + var(--rail)/2); bottom:25px; width:calc(100% - var(--rail) - 48px) }
+}
+@media (min-width:760px) and (max-width:1099px) {
+  .desktop-sidebar .brand { justify-content:center }
+  .desktop-sidebar .brand span,.rail-foot>span,.rail-foot .ns-settings span { display:none }
+  .desktop-sidebar .nav-item { flex-direction:column; gap:6px; padding:12px 0; font-size:.72rem }
+}
+@media (min-width:1100px) {
+  .app-shell { --rail:clamp(206px,17vw,249px) }
+  .app-shell .desktop-sidebar { padding-inline:20px }
+  .desktop-sidebar .brand { padding-inline:11px; font-size:1.34rem }
+  .ns-settings { justify-content:flex-start; padding-inline:13px }
+  .app-shell .main-content { padding-block-start:52px }
+}
+.toast { pointer-events:none }
+.settings-options { max-width:42rem; display:grid; gap:18px }
+.settings-options section { border-top:1px solid var(--line); padding-block-start:20px }
+.settings-options p { color:var(--muted); line-height:1.55; margin:9px 0 15px }
+.settings-options button { display:flex; align-items:center; gap:12px; width:100%; min-height:50px; font-size:.94rem; font-weight:550; padding:0; text-align:left; color:var(--accent-ink) }
+.settings-options button svg:not(:first-child) { margin-left:auto }
+@media (max-width:759px) {
+  .action-home { container-type:inline-size }
+  .bottom-nav > button { padding-inline:1px; font-size:min(.72rem,4.7vw) }
+}
+@container (max-width:19rem) {
+  .action-home .next-action h2 { font-size:1.23rem; max-width:100% }
+  .action-home .next-action { background-image:linear-gradient(90deg,#0b3332be,#0a2e2e75),url('/horizon.svg') }
+  .action-home .action-subject { flex-wrap:wrap }
+  .action-home .action-why { max-width:100% }
+  .action-home .home-agenda { grid-template-columns:minmax(0,1fr) }
+  .day-layout .strategy-rows { grid-template-columns:minmax(0,1fr) }
+  .day-layout .strategy-rows .day-signal:nth-child(2) { border:0; padding:0 }
+  .action-home .day-time { justify-self:start }
+  .agenda-heading { flex-wrap:wrap }
+}

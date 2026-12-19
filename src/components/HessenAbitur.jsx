@@ -104,7 +104,7 @@ function ExaminationEditor({ data, onChange }) {
   </div>;
 }
 
-function AbiturDetail({ data, today, onChange, onClose }) {
+export function AbiturDetail({ data, today, onChange, onClose }) {
   const config = normalizeHessen(data.hessen);
   const result = calculateAbitur(data);
   const [tab, setTab] = useState('semesters');
@@ -113,9 +113,12 @@ function AbiturDetail({ data, today, onChange, onClose }) {
   const blockII = result.blockII;
   const status = result.regulatoryValidation;
   return <Modal title={`Mein Abitur ${data.profile.graduationYear}`} onClose={onClose}><div className="hessen-abitur-detail stack">
-    <div className="hessen-total"><span>{result.totalPoints === null ? 'Gesamtprognose' : blockI.scenarioCount || blockII.scenarioCount ? 'Dein Szenario' : 'Erfasste Gesamtpunkte'}</span><strong>{points(result.totalPoints)}{result.totalPoints !== null && <small> / 900</small>}</strong><p>{result.totalPoints === null ? 'Ergänze die eingebrachten Halbjahre und fünf Prüfungsergebnisse.' : 'Rechnerische Summe deiner Auswahl. Keine bestätigte Abiturnote oder Zulassung.'}</p></div>
+    <details className="product-details" open={result.totalPoints !== null}>
+      <summary>Gesamtpunkte · {points(result.totalPoints)} / 900</summary>
+      <div className="hessen-total"><span>{result.totalPoints === null ? 'Gesamtprognose' : blockI.scenarioCount || blockII.scenarioCount ? 'Dein Szenario' : 'Erfasste Gesamtpunkte'}</span><strong>{points(result.totalPoints)}{result.totalPoints !== null && <small> / 900</small>}</strong><p>{result.totalPoints === null ? 'Ergänze die eingebrachten Halbjahre und fünf Prüfungsergebnisse.' : 'Rechnerische Summe deiner Auswahl. Keine bestätigte Abiturnote oder Zulassung.'}</p></div>
     {result.scenarioGrade !== null && <strong>Rechnerische Note · {result.scenarioGrade.toFixed(1).replace('.',',')}</strong>}
-    <div className="hessen-blocks"><div><span>BLOCK I</span><strong>{points(blockI.points)}<small> / 600</small></strong><p>{blockI.lkCount} / 8 LK · {blockI.gkCount} / 24 GK</p><small>{points(blockI.knownPoints)} bekannte Beitragspunkte</small></div><div><span>BLOCK II</span><strong>{points(blockII.points)}<small> / 300</small></strong><p>{blockII.count} / 5 Prüfungsfächer</p><small>{points(blockII.knownPoints)} bekannte Beitragspunkte</small></div></div>
+    <div className="hessen-blocks"><div><span>Block I</span><strong>{points(blockI.points)}<small> / 600</small></strong><p>{blockI.lkCount} / 8 LK · {blockI.gkCount} / 24 GK</p><small>{points(blockI.knownPoints)} bekannte Beitragspunkte</small></div><div><span>Block II</span><strong>{points(blockII.points)}<small> / 300</small></strong><p>{blockII.count} / 5 Prüfungsfächer</p><small>{points(blockII.knownPoints)} bekannte Beitragspunkte</small></div></div>
+    </details>
     {!config.plan && <Field label="Mein Ziel · Gesamtpunkte" help="Dein Zielwert. Fehlende Zukunftsnoten bleiben offen."><input type="number" inputMode="numeric" min="0" max="900" step="1" value={config.targetPoints ?? ''} placeholder="Noch nicht festgelegt" onChange={event => updateHessen(onChange, current => ({ ...current, targetPoints: number(event.target.value) }))}/></Field>}
     {!config.plan && result.targetGap !== null && <p className="hessen-target-gap">{result.targetGap > 0 ? `Zum Ziel fehlen in deinem Szenario ${points(result.targetGap)} Punkte.` : 'Dein Szenario erreicht den gewählten Zielwert.'}</p>}
     <CoursePlan data={data} result={result} patch={patch => updateHessen(onChange, h => ({...h, plan:{...h.plan, ...patch}}))}/>

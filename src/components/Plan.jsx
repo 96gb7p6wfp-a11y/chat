@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Edit3, Plus, Trash2, X } from 'lucide-react';
-import { Modal, Button, EmptyState, Segmented, SectionHeading, formatDate, formatMinutes } from './UI.jsx';
+import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, Clock3, Languages, Table2, Check, ChevronLeft, ChevronRight, Edit3, Plus, Trash2, X } from 'lucide-react';
+import { Modal, Button, Segmented, SectionHeading, formatDate, formatMinutes } from './UI.jsx';
 import {
   getDailyPlan, getAvailability, getGoals, getExamPlan, getRoadmap,
   saveExam, removeExam, saveSchedule, toggleRoadmapItem, shiftDate, startOfWeek, uid,
 } from '../coach.js';
-import Events, { UpcomingEvents } from './Events.jsx';
-import { shortTaskReason } from '../presentation.js';
+import Events, { calendarEvents } from './Events.jsx';
+
 import Timetable from './Timetable.jsx';
-import { subjectLabel } from '../i18n.js';
+import { subjectLabel, taskLabel } from '../i18n.js';
 import { getGuidedSession } from '../guided-learning.js';
 import './plan.css';
 import { CONFIRMED_Q1_EXAMS, SCHOOL_IMPORT_ID } from '../school-import.js';
@@ -79,15 +79,27 @@ function ExamForm({ data, exam, today, onSave, onClose }) {
     try { onSave({ ...form, title: form.title.trim(), topics: topicList(form.topics), target: numberOrNull(form.target) }); }
     catch { setError('Die Prüfung konnte nicht gespeichert werden. Prüfe Datum und Angaben.'); }
   }
-  return <Modal title={exam ? 'Prüfung bearbeiten' : 'Prüfung hinzufügen'} onClose={onClose}><form className="stack" onSubmit={submit}>
-    <FormField label="Fach"><select value={form.subjectId} onChange={set('subjectId')} required>{data.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subjectLabel(subject)}{subject.level === 'LK' ? ' · LK' : ''}</option>)}</select></FormField>
+  return <Modal title={exam ? 'Prüfung bearbeiten' : 'Prüfung hinzufügen'} onClose={onClose}><form className="stack exam-editor" onSubmit={submit}>
+    <div className="form-grid">
+      <FormField label="Fach"><select value={form.subjectId} onChange={set('subjectId')} required>{data.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subjectLabel(subject)}{subject.level === 'LK' ? ' · LK' : ''}</option>)}</select></FormField>
+      <FormField label="Halbjahr · optional"><select value={form.semester} onChange={set('semester')}><option value="">Offen</option>{['Q1', 'Q2', 'Q3', 'Q4'].map(value => <option key={value}>{value}</option>)}</select></FormField>
+    </div>
     <FormField label="Prüfungstitel"><input value={form.title} onChange={set('title')} placeholder="Mathematik-Klausur" maxLength={150} required /></FormField>
-    <FormField label="Halbjahr · optional"><select value={form.semester} onChange={set('semester')}><option value="">Noch nicht zugeordnet</option>{['Q1', 'Q2', 'Q3', 'Q4'].map(value => <option key={value}>{value}</option>)}</select></FormField>
-    <div className="form-grid"><FormField label="Prüfungsdatum"><input type="date" value={form.date} onChange={set('date')} required /></FormField><FormField label="Uhrzeit · optional"><input type="time" value={form.time} onChange={set('time')} /></FormField></div>
-    <FormField label="Raum · optional"><input value={form.room} onChange={set('room')} maxLength={100} placeholder="Noch nicht bekannt" /></FormField>
-    <div className="form-grid"><FormField label="Zielpunkte · optional"><input type="number" value={form.target} onChange={set('target')} min="0" max="15" step="0.5" /></FormField><FormField label="Bedeutung"><select value={form.importance} onChange={set('importance')}><option value="normal">Normal</option><option value="high">Besonders wichtig</option><option value="low">Geringer Umfang</option></select></FormField></div>
-    <FormField label="Prüfungsthemen" help="Ein Thema pro Zeile. Ohne bekannte Themen bleibt der Lernplan vorläufig."><textarea rows="4" value={form.topics} onChange={set('topics')} maxLength={2500} /></FormField>
-    <FormField label="Prüfungsform"><select value={form.format} onChange={set('format')}><option value="written">Klausur</option><option value="oral">Mündliche Prüfung</option><option value="test">Test</option><option value="practical">Praktische Prüfung / Projekt</option></select></FormField>
+    <div className="form-grid">
+      <FormField label="Prüfungsdatum"><input type="date" value={form.date} onChange={set('date')} required /></FormField>
+      <FormField label="Prüfungsform"><select value={form.format} onChange={set('format')}><option value="written">Klausur</option><option value="oral">Mündliche Prüfung</option><option value="test">Test</option><option value="practical">Praktische Prüfung / Projekt</option></select></FormField>
+    </div>
+    <FormField label="Prüfungsthemen" help="Ein Thema pro Zeile. Ohne bekannte Themen bleibt der Lernplan vorläufig."><textarea rows="2" value={form.topics} onChange={set('topics')} maxLength={2500} /></FormField>
+    <details className="product-details">
+      <summary>Uhrzeit, Raum und Zielpunkte</summary>
+      <div className="stack">
+        <div className="form-grid">
+          <FormField label="Uhrzeit · optional"><input type="time" value={form.time} onChange={set('time')} /></FormField>
+          <FormField label="Raum · optional"><input value={form.room} onChange={set('room')} maxLength={100} placeholder="Noch nicht bekannt" /></FormField>
+        </div>
+        <div className="form-grid"><FormField label="Zielpunkte · optional"><input type="number" value={form.target} onChange={set('target')} min="0" max="15" step="0.5" /></FormField><FormField label="Bedeutung"><select value={form.importance} onChange={set('importance')}><option value="normal">Normal</option><option value="high">Besonders wichtig</option><option value="low">Geringer Umfang</option></select></FormField></div>
+      </div>
+    </details>
     <details className="product-details"><summary>Vorbereitung und Notizen</summary><div className="stack"><FormField label="Was musst du vorbereiten?"><textarea value={form.preparation} onChange={set('preparation')} rows="3" maxLength={2500} /></FormField><FormField label="Notizen"><textarea value={form.notes} onChange={set('notes')} rows="3" maxLength={4000} /></FormField></div></details>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="sheet-footer"><Button type="button" variant="secondary" onClick={onClose}>Abbrechen</Button><Button type="submit">{exam ? 'Prüfung speichern' : 'Lernplan erstellen'}</Button></div>
@@ -155,14 +167,120 @@ function ActivityForm({ activity, today, onSave, onClose }) {
   </form></Modal>;
 }
 
-export default function Plan({ onEditGrades, onPractice, data, today, onChange, notify, onSelectDay, onOpenProfile, initialView = 'week', initialPathway, onOpenSchoolImport, onOpenTask, embedded = false, onViewChange }) {
+const PLAN_TABS = [
+  ['week', 'Kalender', 'Wochenplan'],
+  ['exams', 'Prüfungen'],
+  ['events', 'Termine'],
+];
+
+function Calendar({ today, selected, select, events, tasks, onEvent }) {
+  const [monthMode, setMonthMode] = useState(() => window.matchMedia('(min-width: 760px)').matches);
+  const month = selected.slice(0, 7);
+  const first = month + '-01';
+  const start = startOfWeek(monthMode ? first : selected);
+  const nextMonth = shiftDate(first, 31).slice(0, 7) + '-01';
+  const count = monthMode ? Math.ceil(daysBetween(start, nextMonth) / 7) * 7 : 7;
+  const dates = Array.from({ length: count }, (_, index) => shiftDate(start, index));
+  function step(direction) {
+    if (!monthMode) select(shiftDate(selected, 7 * direction));
+    else select(direction === 1 ? nextMonth : shiftDate(first, -1).slice(0, 7) + '-01');
+  }
+  const markers = new Set(events.map(item => item.date));
+  const history = new Set(tasks.filter(t => t.completed).map(t => t.date));
+  const upcoming = events.filter(e => e.date > selected && e.date >= today && e.status !== 'completed').slice(0, 2);
+  return <>
+    <section className="calendar-pane" aria-label="Kalender">
+      <div className="calendar-title">
+        <button type="button" className="calendar-scale" onClick={() => setMonthMode(!monthMode)} aria-expanded={monthMode}
+          aria-label={monthMode ? 'Woche anzeigen' : 'Monat anzeigen'}>
+          {formatDate(selected, { month: 'long', year: 'numeric' })}<ChevronDown size={16}/>
+        </button>
+        <div>
+          {selected !== today && <button className="text-button" onClick={() => select(today)}>Heute</button>}
+          <button className="icon-button" aria-label={monthMode ? 'Vorheriger Monat' : 'Vorherige Woche'} onClick={() => step(-1)}><ChevronLeft size={18}/></button>
+          <button className="icon-button" aria-label={monthMode ? 'Nächster Monat' : 'Nächste Woche'} onClick={() => step(1)}><ChevronRight size={18}/></button>
+        </div>
+      </div>
+      <div className="calendar-dates" aria-label="Tag auswählen">
+        {DAY_ORDER.map(day => <span key={day}>{DAYS[day].slice(0, 2)}</span>)}
+        {dates.map(date => <button key={date} type="button" onClick={() => select(date)} aria-pressed={selected === date}
+          className={date.slice(0, 7) !== month ? 'outside-month' : undefined}
+          aria-label={formatDate(date, { weekday:'long', day:'numeric', month:'long' })}
+          aria-current={date === today ? 'date' : undefined}>
+          {Number(date.slice(-2))}
+          {markers.has(date) ? <i title="Termin"/> : history.has(date) ? <i className="studied" title="Gelernt"/> : null}
+        </button>)}
+      </div>
+    </section>
+    {upcoming.length > 0 && <section className="calendar-ahead"><h2>Demnächst</h2>
+      {upcoming.map(event => <button key={event.id} onClick={() => onEvent(event)}>
+        <span>{formatDate(event.date)}</span><strong>{event.title}</strong><ChevronRight size={15}/>
+      </button>)}
+    </section>}
+  </>;
+}
+
+function Agenda({ data, today, selected, tasks, isHistory, availability, completedMinutes, events, onEvent, onTask, onSelectDay, onTab }) {
+  const blocks = availability?.blocks || [];
+  const lessons = blocks.filter(b => b.source === 'lesson');
+  const items = [
+    ...events.filter(event => event.date === selected).map(event => ({
+      id:event.id, start:event.time, title:event.title, completed:event.status === 'completed',
+      meta:event.source === 'exam' ? 'Prüfung' : event.intent === 'deadline' ? 'Frist' : 'Termin',
+      action:() => onEvent(event), type:'event',
+    })),
+    ...blocks.filter(b => b.source !== 'lesson').map(block => ({
+      ...block, id:'fixed-' + block.id, meta:'Fester Termin', action:() => onTab('schedule'), type:'fixed',
+    })),
+    ...tasks.filter(t => !t.skipped).map(task => ({
+      ...task, title:taskLabel(task), id:'study-' + task.id, type:'study', start: task.sessions?.[0]?.start || task.start,
+      meta: formatMinutes(task.minutes), action: () => onTask(task),
+    })),
+  ].sort((a,b) => (a.start || '').localeCompare(b.start || ''));
+  const time = formatMinutes(tasks.filter(t => !t.skipped).reduce((sum,t) => sum + t.minutes, 0));
+  return <section className="day-agenda">
+    <div className="agenda-title">
+      <div><h2>{selected === today ? 'Heute' : formatDate(selected,{weekday:'long'})}, {formatDate(selected, {month:'long',day:'numeric'})}</h2>
+        <p>{isHistory ? `${tasks.filter(t => t.completed).length}/${tasks.length} erledigt · ${formatMinutes(completedMinutes)} gelernt` : `${time} von ${formatMinutes(availability.availableMinutes)} geplant`}</p>
+      </div>
+      <button className="icon-button" onClick={() => onSelectDay(selected)} aria-label="Tag öffnen"><ArrowUpRight size={19}/></button>
+    </div>
+    {lessons.length > 0 && <details className="agenda-lessons">
+      <summary><BookOpen size={16}/>{lessons.length} {lessons.length === 1 ? 'Unterrichtsblock' : 'Unterrichtsblöcke'}<ChevronDown size={16}/></summary>
+      {lessons.map(lesson => <p key={lesson.id}>{lesson.start}–{lesson.end} · {lesson.title || subjectLabel(data.subjects.find(s => s.id === lesson.subjectId))}</p>)}
+      <button className="text-button" onClick={() => onTab('timetable')}>Zum Stundenplan <ArrowRight size={14}/></button>
+    </details>}
+    {items.map(item => <button key={item.id} className={`agenda-row ${item.type} ${item.completed ? 'is-complete' : ''}`} onClick={item.action}>
+      <time>{item.start || 'Flexibel'}{item.completed && <Check size={14}/>}</time>
+      <span className="agenda-description">
+        <strong>{item.title}</strong>
+        <small>{item.meta}{item.end && !item.sessions?.length ? ' · bis ' + item.end : ''}
+          {item.sessions?.length > 1 && ' · ' + item.sessions.map(s => s.start + '–' + s.end).join(' / ')}</small>
+      </span>
+      <ChevronRight className="agenda-open" size={16}/>
+    </button>)}
+    {!tasks.length && <div className="agenda-clear">
+      <p>{isHistory ? 'Keine Lernschritte gespeichert.' : 'Keine Lernschritte eingeplant.'}</p>
+      {!isHistory && <button className="text-button" onClick={() => onTab('window')}>Lernzeit anpassen <ArrowRight size={16}/></button>}
+    </div>}
+    {!!availability?.freeWindows?.length && <details className="agenda-time">
+      <summary>Freie Lernfenster<ChevronDown size={16}/></summary>
+      <p>{availability.freeWindows.map(w => w.start + '–' + w.end).join(' · ')}</p>
+      <button className="text-button" onClick={() => onTab('window')}>Lernzeiten ändern <ArrowRight size={14}/></button>
+    </details>}
+  </section>;
+}
+
+export default function Plan({ initialExamId, hub = false, onOpenFuture, onEditGrades, onPractice, data, today, onChange, notify, onSelectDay, onOpenProfile, initialView = 'week', initialPathway, onOpenSchoolImport, onOpenTask, embedded = false, onViewChange }) {
   const [tab, setTab] = useState(initialView);
-  const [week, setWeek] = useState(startOfWeek(today));
+  const [activeEvent, setActiveEvent] = useState('');
+  const [activeExam, setActiveExam] = useState(initialExamId ?? null);
   const [selectedDay, setSelectedDay] = useState(today);
   const [country, setCountry] = useState(initialPathway || (data.profile.pathways?.[0] === 'Germany' ? 'Germany' : 'USA'));
-  const [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(initialView === 'exams' && initialExamId === null ? { type: 'exam' } : null);
   const [deleteExamId, setDeleteExamId] = useState(null);
   const [weeklyDraft, setWeeklyDraft] = useState(null);
+  const [scheduleSection, setScheduleSection] = useState('week');
   const [scheduleError, setScheduleError] = useState('');
   const [overrideDate, setOverrideDate] = useState(today);
   const [overrideMinutes, setOverrideMinutes] = useState('');
@@ -171,22 +289,39 @@ export default function Plan({ onEditGrades, onPractice, data, today, onChange, 
   useEffect(() => { if (initialPathway) setCountry(initialPathway); }, [initialPathway]);
   const exams = [...data.exams].sort((a, b) => Number(a.date < today) - Number(b.date < today) || a.date.localeCompare(b.date));
   const importedExamCount = exams.filter(exam => exam.importKey?.startsWith(`${SCHOOL_IMPORT_ID}-exam-`)).length;
-  const days = Array.from({ length: 7 }, (_, index) => shiftDate(week, index));
-  const preview = getDailyPlan(data, selectedDay, today);
+  const events = tab === 'week' ? calendarEvents(data, today, true) : [];
+  const preview = tab === 'week' ? getDailyPlan(data, selectedDay, today) : [];
   const isHistory = preview.isHistory || selectedDay < today;
   const previewTasks = Array.isArray(preview) ? preview : preview.tasks || [];
   const availability = isHistory ? null : getAvailability(data, selectedDay);
   const completedMinutes = previewTasks.filter((task) => task.completed).reduce((total, task) => total + task.minutes, 0);
-  const goals = getGoals(data, selectedDay < today ? today : selectedDay);
-  const roadmap = getRoadmap(data, country, today);
+  const goals = tab === 'week' ? getGoals(data, selectedDay < today ? today : selectedDay) : null;
+  const roadmap = tab === 'roadmap' ? getRoadmap(data, country, today) : [];
   const phases = Array.isArray(roadmap) ? roadmap : roadmap.phases || [];
   const activeWeekly = weeklyDraft || data.schedule.weekly;
 
-  function changeWeek(offset) { const next = shiftDate(week, offset * 7); setWeek(next); setSelectedDay(next); }
+  useEffect(() => {
+    if (tab === 'exams' && activeExam) document.querySelector('.exam-card.is-open')?.scrollIntoView({block:'nearest'});
+  }, [tab]);
+  function openAgendaTab(next) {
+    if (next === 'window') {
+      setOverrideDate(selectedDay);
+      setScheduleSection('day');
+      setTab('schedule');
+    } else {
+      if (next === 'schedule') setScheduleSection('fixed');
+      setTab(next);
+    }
+  }
+  function openEvent(event) {
+    if (event.source === 'exam') { setActiveExam(event.sourceId); setTab('exams'); }
+    else if (event.goalId && event.dateVerified && onOpenFuture) onOpenFuture('goals');
+    else { setActiveEvent(event.id); setTab('events'); }
+  }
   function openRoadmapGoal(goal) {
     const pathway = goal?.pathway || goal?.roadmapItemIds?.[0]?.split('-')[0];
     if (['USA', 'Germany'].includes(pathway)) setCountry(pathway);
-    setTab('roadmap');
+    if (onOpenFuture) onOpenFuture('roadmap'); else setTab('roadmap');
   }
   function saveWeekly(event) {
     event.preventDefault();
@@ -213,37 +348,82 @@ export default function Plan({ onEditGrades, onPractice, data, today, onChange, 
     {!embedded && <header className="page-header"><p className="page-kicker">DEINE NÄCHSTEN SCHRITTE</p><h1 className="page-title">Lernplan</h1></header>}
     {!embedded && <div className="tabs-scroll"><Segmented value={tab} onChange={setTab} options={[{ value: 'week', label: 'Woche' }, { value: 'timetable', label: 'Stundenplan' }, { value: 'exams', label: 'Prüfungen' }, { value: 'events', label: 'Termine' }, { value: 'roadmap', label: 'Studienweg' }, { value: 'schedule', label: 'Lernzeiten' }]} /></div>}
 
-    {tab === 'week' && <div className="stack">
-      <div className="week-heading row"><button className="icon-button" aria-label="Vorherige Woche" onClick={() => changeWeek(-1)}><ChevronLeft size={20} /></button><h2>{formatDate(week, DATE_OPTIONS)} – {formatDate(shiftDate(week, 6), DATE_OPTIONS)}</h2><button className="icon-button" aria-label="Nächste Woche" onClick={() => changeWeek(1)}><ChevronRight size={20} /></button></div>
-      <div className="week-strip" aria-label="Tag auswählen">{days.map((date) => { const plan = getDailyPlan(data, date, today); const tasks = Array.isArray(plan) ? plan : plan.tasks || []; return <button className={`week-day ${date === selectedDay ? 'selected' : ''} ${date === today ? 'is-today' : ''}`} key={date} aria-label={formatDate(date, { weekday: 'long', month: 'long', day: 'numeric' })} aria-pressed={date === selectedDay} onClick={() => setSelectedDay(date)}><span>{inputDate(date).toLocaleDateString('de', { weekday: 'short' })}</span><strong>{inputDate(date).getDate()}</strong><span className={`day-indicator ${tasks.some((task) => task.completed) ? 'done' : tasks.length ? 'planned' : ''}`} /></button>; })}</div>
-      <section className="card"><SectionHeading title={selectedDay === today ? 'Dein heutiger Plan' : formatDate(selectedDay, { weekday: 'long', month: 'short', day: 'numeric' })} action={<Button variant="ghost" onClick={() => onSelectDay(selectedDay)}>Tag öffnen <ArrowRight size={16} /></Button>} />{isHistory ? <p className="muted">{previewTasks.filter((task) => task.completed).length}/{previewTasks.length} erledigt · {formatMinutes(completedMinutes)} geschätzte Lernzeit</p> : <><p className="muted">{formatMinutes(availability.minutes ?? availability.availableMinutes ?? 0)} frei · {formatMinutes(previewTasks.reduce((total, task) => total + task.minutes, 0))} geplant</p>{!!availability.freeWindows?.length && <p className="field-help">Lernfenster: {availability.freeWindows.map((window) => `${window.start}–${window.end}`).join(' · ')}</p>}</>}
-        {previewTasks.length ? <div className="stack compact">{previewTasks.map((task) => <div className="list-row" key={task.id}><span className={`preview-check ${task.completed ? 'completed' : ''}`}>{task.completed && <Check size={14} />}</span><div className="grow"><strong>{task.title}</strong><p className="muted small">{shortTaskReason(task, data)}</p></div><span className="muted nowrap">{task.minutes} min</span></div>)}</div> : isHistory ? <EmptyState title="Kein gespeicherter Plan" description="Für diesen Tag sind keine Aufgaben gespeichert." action={<Button variant="secondary" onClick={() => { setWeek(startOfWeek(today)); setSelectedDay(today); }}>Zurück zu heute</Button>} /> : <EmptyState title="Zeit zum Durchatmen" description="Heute ist keine Lernzeit frei. Dein nächster Plan berücksichtigt deine Ziele weiter." action={<Button variant="secondary" onClick={() => setTab('schedule')}>Lernzeit anpassen</Button>} />}
-      </section>
-      <UpcomingEvents data={data} today={today} onOpenEvents={() => setTab('events')} />
-      <button type="button" className="preparation-entry" onClick={() => onOpenProfile?.('IELTS')}><div><strong>IELTS & SAT</strong><span>Ziele, Anmeldung und dein abgestimmter Lernplan</span></div><ArrowRight size={17} aria-hidden="true" /></button>
-      <details className="card goal-hierarchy product-details"><summary>Dein Weg zum Ziel</summary><div className="goal-ladder">
+    {hub && <>
+      <header className="ns-heading">
+        <div><h1>Plan</h1></div>
+        <div className="plan-tools">
+          <button onClick={() => setTab('timetable')} aria-pressed={tab === 'timetable'}><Table2 size={17}/>Stundenplan</button>
+          <button aria-label="Lernzeiten" title="Lernzeiten" onClick={() => {setTab('schedule'); setScheduleSection('week'); setScheduleError('');}} aria-pressed={tab === 'schedule'}><Clock3 size={19}/></button>
+        </div>
+      </header>
+      <nav className="plan-tabs" aria-label="Planbereiche">
+        {PLAN_TABS.map(([id,label,accessible]) => <button key={id} type="button" aria-label={accessible} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+      </nav>
+    </>}
+    {tab === 'week' && <div className="plan-calendar">
+      <Calendar today={today} selected={selectedDay} select={setSelectedDay} events={events} tasks={data.tasks} onEvent={openEvent}/>
+      <Agenda data={data} today={today} selected={selectedDay} tasks={previewTasks} isHistory={isHistory} availability={availability} events={events}
+        completedMinutes={completedMinutes} onSelectDay={onSelectDay} onTab={openAgendaTab} onEvent={openEvent} onTask={task => {
+          if (selectedDay === today && onOpenTask && data.tasks.some(t => t.id === task.id)) onOpenTask(task);
+          else onSelectDay(selectedDay);
+        }}/>
+      <div className="plan-links">
+        <button type="button" onClick={() => onOpenProfile?.('IELTS')}><Languages size={17}/>IELTS & SAT<ChevronRight size={16}/></button>
+      <details className="goal-hierarchy product-details"><summary>Dein Weg zum Ziel</summary><div className="goal-ladder">
         <div className="goal-step"><span className="chip">Langfristig</span><GoalContent value={goals.longTerm} /></div>
         <details className="goal-period-details"><summary>Jahres- und Semesterziele</summary><div className="goal-ladder">{[{ label: 'Dieses Jahr', value: goals.yearly }, { label: 'Dieses Semester', value: goals.semester }].filter(({ value }) => value?.length).map(({ label, value }) => <div className="goal-step" key={label}><span className="chip">{label}</span><GoalContent value={value} onOpenRoadmap={openRoadmapGoal} /></div>)}</div></details>
         {[{ label: 'Diesen Monat', value: goals.monthly }, { label: 'Diese Woche', value: goals.weekly }].map(({ label, value }) => <div className="goal-step" key={label}><span className="chip">{label}</span><GoalContent value={value} onOpenRoadmap={openRoadmapGoal} /></div>)}
         <div className="goal-step"><span className="chip">{selectedDay === today ? 'Heute' : 'Gewählter Tag'}</span><p><strong>{preview.goal || previewTasks.find((task) => !task.completed)?.title || 'Schaffe Zeit für deine nächsten Schritte'}</strong></p><p className="muted small">{previewTasks.length} konkrete Schritte · {formatMinutes(previewTasks.reduce((total, task) => total + task.minutes, 0))}</p><button className="text-button" onClick={() => onSelectDay(selectedDay)}>Aufgaben öffnen <ArrowRight size={13} /></button></div>
-      </div><Button variant="ghost" onClick={() => setTab('roadmap')}>Studienweg ansehen <ArrowRight size={15} /></Button></details>
+      </div><Button variant="ghost" onClick={() => onOpenFuture ? onOpenFuture('roadmap') : setTab('roadmap')}>Studienweg ansehen <ArrowRight size={15} /></Button></details>
+      </div>
     </div>}
 
     {tab === 'timetable' && <><Timetable data={data} today={today} onChange={onChange} notify={notify} onOpenSchoolImport={onOpenSchoolImport} /><details className="product-details"><summary>Meine Unterrichtsthemen</summary><CurriculumTopics onPractice={onPractice} data={data} onChange={onChange}/></details></>}
 
-    {tab === 'events' && <Events data={data} today={today} onChange={onChange} notify={notify} onAddExam={() => setModal({ type: 'exam' })} onEditExam={(id) => { const exam = data.exams.find((item) => item.id === id); if (exam) setModal({ type: 'exam', exam }); }} onOpenProfile={onOpenProfile} />}
+    {tab === 'events' && <Events activeEvent={activeEvent} onOpenFuture={onOpenFuture} data={data} today={today} onChange={onChange} notify={notify} onAddExam={() => setModal({ type: 'exam' })} onEditExam={(id) => { const exam = data.exams.find((item) => item.id === id); if (exam) setModal({ type: 'exam', exam }); }} onOpenProfile={onOpenProfile} />}
 
-    {tab === 'exams' && <div className="stack"><SectionHeading title="Deine Prüfungen" action={exams.length ? <Button onClick={() => setModal({ type: 'exam' })}><Plus size={17} /> Prüfung hinzufügen</Button> : undefined} />
-      {onOpenSchoolImport && (importedExamCount >= CONFIRMED_Q1_EXAMS.length ? <Button className="school-import-again" variant="ghost" onClick={() => onOpenSchoolImport('exams')}>Q1-Import erneut prüfen</Button> : <div className="school-import-entry"><div><strong>Deine bestätigten Q1-Prüfungen</strong><p className="muted small">Neun Termine prüfen und mit deinen Einträgen zusammenführen.</p></div><Button variant="secondary" onClick={() => onOpenSchoolImport('exams')}>Import prüfen</Button></div>)}
-      {!exams.length && <EmptyState icon={CalendarDays} title="Noch keine Prüfungen" description="Trage deine nächste Klausur ein und erhalte einen Lernplan." action={<Button onClick={() => setModal({ type: 'exam' })}><Plus size={17} /> Prüfung hinzufügen</Button>} />}
-      {exams.map(exam => { const subject = data.subjects.find(item => item.id === exam.subjectId); const { stages, scheduled, next, topics } = examPreparation(data, exam, today); const isPast = exam.date < today; const pending = stages.filter(stage => !stage.completed).length; return <section className={`card exam-card ${isPast ? 'exam-past' : ''}`} key={exam.id}>
-        <div className="exam-card-heading"><div className="grow"><span className="exam-subject-label"><CalendarDays size={14} aria-hidden="true" />{subjectLabel(subject)}{subject?.level === 'LK' ? ' · LK' : ''}</span><h2>{exam.title}</h2><p className="muted small">{formatDate(exam.date, { weekday: 'short', month: 'long', day: 'numeric' })}{exam.time ? ` · ${exam.time}` : ''}{exam.room ? ` · ${exam.room}` : ''}</p></div><span className="exam-countdown">{countdownLabel(today, exam.date)}</span></div>
-        {!isPast && <p className="exam-next-action"><span>{!topics.length ? 'Themen noch offen' : scheduled ? 'Heute' : 'Nächster Schritt'}</span><strong>{!topics.length ? 'Prüfungsthemen mit deinem Kurs abgleichen' : scheduled?.objective || scheduled?.title || next?.title || 'Vorbereitung abgeschlossen – leicht wiederholen'}</strong>{(scheduled || next) && topics.length > 0 && <span>{scheduled?.minutes || next?.remainingMinutes || next?.minutes} min</span>}</p>}
-        {!isPast && <ExamStrategy data={data} exam={exam} today={today} stages={stages} onEditGrades={onEditGrades && (() => onEditGrades(exam.subjectId))}/>}
-        <div className="exam-card-actions"><Button variant="secondary" onClick={() => setModal({ type: exam.date <= today ? 'recovery' : 'preparation', exam })}>{exam.date <= today ? getExamReflection(data, exam.id)?.mood ? 'Nachbesprechung öffnen' : 'Wie lief deine Klausur?' : 'Vorbereitung öffnen'} <ArrowRight size={15} /></Button><button className="icon-button" aria-label={`${exam.title} bearbeiten`} onClick={() => setModal({ type: 'exam', exam })}><Edit3 size={17} /></button><button className="icon-button" aria-label={`${exam.title} löschen`} onClick={() => setDeleteExamId(exam.id)}><Trash2 size={17} /></button></div>
-        <details className="revision-details"><summary>Vorbereitungsplan{isPast ? ' · vergangene Prüfung' : ` · ${pending} Bausteine offen`}</summary><p className="field-help">Zieltermine für deine Vorbereitung. Der Tagesplan verteilt die Arbeit nach verfügbarer Zeit.{!topics.length ? ' Vorläufig, bis deine Themen feststehen.' : ''}</p><RevisionTimeline stages={stages} />{!stages.length && <p className="muted">Noch keine Vorbereitungsschritte vorhanden.</p>}</details>
-      </section>; })}
-    </div>}
+    {tab === 'exams' && <section className="calendar-exams">
+      <SectionHeading title={exams.length ? 'Prüfungstermine' : 'Noch keine Prüfungen'} action={<Button onClick={() => setModal({ type: 'exam' })} aria-label="Prüfung hinzufügen"><Plus size={17}/> Prüfung</Button>}/>
+      {onOpenSchoolImport && <button className="text-button calendar-import" onClick={() => onOpenSchoolImport('exams')}>{importedExamCount >= CONFIRMED_Q1_EXAMS.length ? 'Q1-Import erneut prüfen' : 'Q1-Prüfungen importieren'}<ArrowRight size={15}/></button>}
+      {exams.map((exam, index) => {
+        const subject = data.subjects.find(item => item.id === exam.subjectId);
+        const isPast = exam.date < today;
+        const open = activeExam == null ? !isPast && index === 0 : activeExam === exam.id;
+        const stages = getExamPlan(data, exam.id, today);
+        const completed = stages.filter(s => s.completed).length;
+        const recovery = <button className="text-button" onClick={() => setModal({ type:'recovery', exam })}>{getExamReflection(data, exam.id)?.mood ? 'Nachbesprechung öffnen' : 'Wie lief deine Klausur?'}<ArrowRight size={14}/></button>;
+        return <section className={`exam-card ${isPast ? 'exam-past' : ''} ${open ? 'is-open' : ''}`} key={exam.id}>
+          {isPast && (index === 0 || exams[index - 1].date >= today) && <h3 className="past-heading">Rückblick</h3>}
+          <button type="button" className="calendar-summary" aria-expanded={open} onClick={() => setActiveExam(open ? '' : exam.id)}>
+            <time dateTime={exam.date}>{Number(exam.date.slice(-2))}<small>{formatDate(exam.date,{month:'short'})}</small></time>
+            <span>
+              <strong>{exam.title}</strong>
+              <small>{subjectLabel(subject)}{subject?.level === 'LK' ? ' LK' : ''} · {countdownLabel(today, exam.date)}</small>
+              {!isPast && !open && <span className="exam-progress-line" aria-label={`${completed} von ${stages.length} Bausteinen erledigt`}><i style={{width:`${stages.length ? completed / stages.length * 100 : 0}%`}}/></span>}
+            </span>
+            <ChevronDown size={17}/>
+          </button>
+          {isPast && recovery}
+          {open && <div className="exam-body">
+            <div className="exam-card-actions">
+              <p>{formatDate(exam.date, {weekday:'short',day:'numeric', month:'long',year:'numeric'})}{exam.time && ' · ' + exam.time}{exam.room && ' · ' + exam.room}</p>
+              <button className="icon-button" aria-label={`${exam.title} bearbeiten`} onClick={() => setModal({ type: 'exam', exam })}><Edit3 size={17}/></button>
+              <button className="icon-button" aria-label={`${exam.title} löschen`} onClick={() => setDeleteExamId(exam.id)}><Trash2 size={17}/></button>
+            </div>
+            {!isPast && <>
+              <ExamStrategy data={data} exam={exam} today={today} stages={stages} onEditGrades={onEditGrades && (() => onEditGrades(exam.subjectId))}/>
+              {exam.date === today ? recovery : <Button onClick={() => setModal({ type:'preparation', exam })}>Vorbereitung öffnen <ArrowRight size={15}/></Button>}
+            </>}
+            <details className="revision-details">
+              <summary>Vorbereitungsplan · {completed}/{stages.length} erledigt</summary>
+              {!exam.topics?.length && <p className="field-help">Deine Prüfungsthemen sind noch offen.</p>}
+              <RevisionTimeline stages={stages}/>
+              {!stages.length && <p className="muted">Noch keine Vorbereitungsschritte vorhanden.</p>}
+            </details>
+          </div>}
+        </section>;
+      })}
+    </section>}
 
     {tab === 'roadmap' && <div className="stack"><Segmented value={country} onChange={setCountry} options={[{ value: 'USA', label: 'USA' }, { value: 'Germany', label: 'Deutschland' }]} /><p className="muted">{country === 'USA' ? 'Stärke deine Noten, dokumentiere Erfahrungen und recherchiere passende Hochschulen. Zulassung und Testanforderungen unterscheiden sich je Hochschule.' : 'Bereite dein Abitur vor und prüfe Studiengänge, Zulassungsregeln und Unterlagen für jede Hochschule.'}</p>
       {country === 'Germany' && <HessenAbitur data={data} today={today} onChange={onChange} notify={notify}/>}
@@ -252,16 +432,40 @@ export default function Plan({ onEditGrades, onPractice, data, today, onChange, 
       <details className="product-details"><summary>Termine und Anforderungen</summary><p className="field-help">Die Zeitachse enthält Planungsziele. Prüfe Fristen und Anforderungen auf den offiziellen Hochschulseiten. UCLA und UC Berkeley berücksichtigen SAT/ACT nicht für die Zulassung. NC und Hochschulstart hängen vom Studiengang ab.</p></details>
     </div>}
 
-    {tab === 'schedule' && <div className="stack"><section className="card"><SectionHeading title="Wöchentliche Lernzeit" /><p className="muted">Lege realistische Lernzeiten fest. Unterricht, Termine und Erholung haben weiterhin Platz.</p><form className="stack" onSubmit={saveWeekly}><div className="weekly-schedule">{DAY_ORDER.map((dayNumber) => { const day = activeWeekly.find((item) => item.day === dayNumber) || { day: dayNumber, minutes: 60, windowStart: '16:00', windowEnd: '21:00' }; const update = (key, value) => setWeeklyDraft((current) => (current || data.schedule.weekly).map((item) => item.day === dayNumber ? { ...item, [key]: value } : item)); return <div className="schedule-day" key={dayNumber}><strong>{DAYS[dayNumber]}</strong><div className="form-grid schedule-fields"><FormField label={`${DAYS[dayNumber]} Lernminuten`}><input type="number" min="0" max="720" value={day.minutes} onChange={(event) => update('minutes', event.target.value)} required /></FormField><FormField label={`${DAYS[dayNumber]} Lernbeginn`}><input type="time" value={day.windowStart} onChange={(event) => update('windowStart', event.target.value)} required /></FormField><FormField label={`${DAYS[dayNumber]} Lernende`}><input type="time" value={day.windowEnd} onChange={(event) => update('windowEnd', event.target.value)} required /></FormField></div></div>; })}</div><Button type="submit" disabled={!weeklyDraft}>Lernzeiten speichern</Button></form></section>
-      <section className="card"><SectionHeading title="Feste Termine" action={<Button variant="secondary" onClick={() => setModal({ type: 'activity' })}><Plus size={17} /> Termin hinzufügen</Button>} /><p className="muted">Training, Arbeit und persönliche Termine werden freigehalten.</p>{data.schedule.fixedActivities.length ? <div className="stack compact">{data.schedule.fixedActivities.map((activity) => <div className={`list-row commitment-row commitment-${activity.category || 'activity'}`} key={activity.id}><div className="grow"><strong>{activity.title}</strong><p className="muted small">{activity.date ? formatDate(activity.date, DATE_OPTIONS) : (activity.days || []).slice().sort((a, b) => DAY_ORDER.indexOf(a) - DAY_ORDER.indexOf(b)).map((day) => DAYS[day].slice(0, 3)).join(', ')} · {activity.start}–{activity.end}</p></div><button className="icon-button" aria-label={`${activity.title} bearbeiten`} onClick={() => setModal({ type: 'activity', activity })}><Edit3 size={17} /></button><button className="icon-button" aria-label={`${activity.title} löschen`} onClick={() => { onChange((current) => saveSchedule(current, { ...current.schedule, fixedActivities: current.schedule.fixedActivities.filter((entry) => entry.id !== activity.id) })); notify?.('Termin entfernt.'); }}><Trash2 size={17} /></button></div>)}</div> : <p className="muted">Noch keine festen Termine.</p>}</section>
-      <section className="card"><SectionHeading title="Ein anderer Tagesrhythmus" /><p className="muted">Passe deine Lernzeit für einzelne Tage an. 0 Minuten bedeutet Pause.</p><form className="stack" onSubmit={saveOverride}><div className="form-grid"><FormField label="Datum"><input type="date" value={overrideDate} onChange={(event) => setOverrideDate(event.target.value)} required /></FormField><FormField label="Verfügbare Minuten"><input type="number" value={overrideMinutes} onChange={(event) => setOverrideMinutes(event.target.value)} min="0" max="720" placeholder="85" required /></FormField></div><Button type="submit" variant="secondary">Lernzeit für den Tag speichern</Button></form>{!!data.schedule.timeOverrides.length && <div className="stack compact">{[...data.schedule.timeOverrides].sort((a, b) => a.date.localeCompare(b.date)).map((entry) => <div className="list-row" key={entry.date}><div className="grow"><strong>{formatDate(entry.date, { month: 'short', day: 'numeric', year: 'numeric' })}</strong><p className="muted small">{entry.minutes === 0 ? 'Pausentag' : formatMinutes(entry.minutes)}</p></div><button className="icon-button" aria-label={`Tageslernzeit vom ${entry.date} entfernen`} onClick={() => onChange((current) => saveSchedule(current, { ...current.schedule, timeOverrides: current.schedule.timeOverrides.filter((item) => item.date !== entry.date) }))}><X size={17} /></button></div>)}</div>}</section>
+    {tab === 'schedule' && <div className="stack schedule-controls">
+      <Segmented label="Lernzeiten einstellen" options={[{value:'week',label:'Woche'},{value:'fixed',label:'Feste Termine'},{value:'day',label:'Einzeltag'}]} value={scheduleSection} onChange={next => { setScheduleSection(next); setScheduleError(''); }}/>
+      {scheduleSection === 'week' && <section>
+        <SectionHeading title="Wöchentliche Lernzeit"/>
+        <p className="muted">Die Minuten gelten im jeweiligen Zeitfenster. Unterricht und feste Termine bleiben frei.</p>
+        <form className="stack" onSubmit={saveWeekly}>
+          <div className="learning-week">
+            <div className="learning-window" aria-hidden="true"><span>Tag</span><span>Min.</span><span>Beginn</span><span>Ende</span></div>
+            {DAY_ORDER.map(dayNumber => {
+              const day = activeWeekly.find(item => item.day === dayNumber);
+              if (!day) return null;
+              const name = DAYS[dayNumber];
+              const update = (key, value) => setWeeklyDraft(current => (current || data.schedule.weekly).map(item =>
+                item.day === dayNumber ? { ...item, [key]: value } : item));
+              return <div key={dayNumber} className="learning-window">
+                <strong>{name.slice(0, 2)}</strong>
+                <input aria-label={name + ' Lernminuten'} type="number" min="0" max="720" value={day.minutes} onChange={event => update('minutes', event.target.value)} required/>
+                <input aria-label={name + ' Lernbeginn'} type="time" value={day.windowStart} onChange={event => update('windowStart', event.target.value)} required/>
+                <input aria-label={name + ' Lernende'} type="time" value={day.windowEnd} onChange={event => update('windowEnd', event.target.value)} required/>
+              </div>;
+            })}
+          </div>
+          <Button type="submit" disabled={!weeklyDraft}>Lernzeiten speichern</Button>
+        </form>
+      </section>}
+      {scheduleSection === 'fixed' && <section><SectionHeading title="Feste Termine" action={<Button variant="secondary" onClick={() => setModal({ type: 'activity' })}><Plus size={17} /> Termin hinzufügen</Button>} /><p className="muted">Training, Arbeit und persönliche Termine werden freigehalten.</p>{data.schedule.fixedActivities.length ? <div className="stack compact">{data.schedule.fixedActivities.map((activity) => <div className={`list-row commitment-row commitment-${activity.category || 'activity'}`} key={activity.id}><div className="grow"><strong>{activity.title}</strong><p className="muted small">{activity.date ? formatDate(activity.date, DATE_OPTIONS) : (activity.days || []).slice().sort((a, b) => DAY_ORDER.indexOf(a) - DAY_ORDER.indexOf(b)).map((day) => DAYS[day].slice(0, 3)).join(', ')} · {activity.start}–{activity.end}</p></div><button className="icon-button" aria-label={`${activity.title} bearbeiten`} onClick={() => setModal({ type: 'activity', activity })}><Edit3 size={17} /></button><button className="icon-button" aria-label={`${activity.title} löschen`} onClick={() => { onChange((current) => saveSchedule(current, { ...current.schedule, fixedActivities: current.schedule.fixedActivities.filter((entry) => entry.id !== activity.id) })); notify?.('Termin entfernt.'); }}><Trash2 size={17} /></button></div>)}</div> : <p className="muted">Noch keine festen Termine.</p>}</section>}
+      {scheduleSection === 'day' && <section><SectionHeading title="Ein anderer Tagesrhythmus" /><p className="muted">Passe deine Lernzeit für einzelne Tage an. 0 Minuten bedeutet Pause.</p><form className="stack" onSubmit={saveOverride}><div className="form-grid"><FormField label="Datum"><input type="date" value={overrideDate} onChange={(event) => setOverrideDate(event.target.value)} required /></FormField><FormField label="Verfügbare Minuten"><input type="number" value={overrideMinutes} onChange={(event) => setOverrideMinutes(event.target.value)} min="0" max="720" placeholder="85" required /></FormField></div><Button type="submit" variant="secondary">Lernzeit für den Tag speichern</Button></form>{!!data.schedule.timeOverrides.length && <div className="stack compact">{[...data.schedule.timeOverrides].sort((a, b) => a.date.localeCompare(b.date)).map((entry) => <div className="list-row" key={entry.date}><div className="grow"><strong>{formatDate(entry.date, { month: 'short', day: 'numeric', year: 'numeric' })}</strong><p className="muted small">{entry.minutes === 0 ? 'Pausentag' : formatMinutes(entry.minutes)}</p></div><button className="icon-button" aria-label={`Tageslernzeit vom ${entry.date} entfernen`} onClick={() => onChange((current) => saveSchedule(current, { ...current.schedule, timeOverrides: current.schedule.timeOverrides.filter((item) => item.date !== entry.date) }))}><X size={17} /></button></div>)}</div>}</section>}
       {scheduleError && <p className="form-error" role="alert">{scheduleError}</p>}
     </div>}
 
     {modal?.type === 'recovery' && <Modal title="Deine Klausur" onClose={() => setModal(null)}><ExamRecovery data={data} exam={data.exams.find(exam => exam.id === modal.exam.id) || modal.exam} today={today} onChange={onChange}/></Modal>}
     {modal?.type === 'preparation' && <ExamPreparation data={data} exam={modal.exam} today={today} onClose={() => setModal(null)} onEdit={() => setModal({ type: 'exam', exam: modal.exam })} onToday={() => { setModal(null); onSelectDay(today); }} onLearn={onOpenTask ? task => { setModal(null); onOpenTask(task); } : undefined} />}
-    {modal?.type === 'exam' && <ExamForm key={modal.exam?.id || 'new'} data={data} exam={modal.exam} today={today} onClose={() => setModal(null)} onSave={(exam) => { onChange((current) => saveExam(current, exam)); setModal(null); notify?.('Prüfung gespeichert. Dein Lernplan wurde angepasst.'); }} />}
+    {modal?.type === 'exam' && <ExamForm key={modal.exam?.id || 'new'} data={data} exam={modal.exam} today={today} onClose={() => setModal(null)} onSave={(exam) => { onChange((current) => saveExam(current, exam)); setActiveExam(null); setModal(null); notify?.('Prüfung gespeichert. Dein Lernplan wurde angepasst.'); }} />}
     {modal?.type === 'activity' && <ActivityForm activity={modal.activity} today={today} onClose={() => setModal(null)} onSave={saveFixedActivity} />}
-    {deleteExamId && <Modal title="Prüfung entfernen?" onClose={() => setDeleteExamId(null)}><p className="muted">Künftige Vorbereitung entfällt. Bereits erledigte Aufgaben bleiben erhalten.</p><div className="sheet-footer"><Button variant="secondary" onClick={() => setDeleteExamId(null)}>Behalten</Button><Button onClick={() => { onChange((current) => removeExam(current, deleteExamId)); setDeleteExamId(null); notify?.('Prüfung entfernt.'); }}>Prüfung entfernen</Button></div></Modal>}
+    {deleteExamId && <Modal title="Prüfung entfernen?" onClose={() => setDeleteExamId(null)}><p className="muted">Künftige Vorbereitung entfällt. Bereits erledigte Aufgaben bleiben erhalten.</p><div className="sheet-footer"><Button variant="secondary" onClick={() => setDeleteExamId(null)}>Behalten</Button><Button onClick={() => { onChange((current) => removeExam(current, deleteExamId)); setActiveExam(null); setDeleteExamId(null); notify?.('Prüfung entfernt.'); }}>Prüfung entfernen</Button></div></Modal>}
   </div>;
 }

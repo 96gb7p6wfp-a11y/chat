@@ -1,19 +1,20 @@
 import { semanticCategory } from '../semantic.js';
 import React, { useState } from 'react';
-import { ArrowRight, CalendarDays, Check, Edit3, Plus, Trash2 } from 'lucide-react';
+import { getUniversityGoalDeadlines } from '../university-goals.js';
+import { ArrowRight, ChevronDown, CalendarDays, Check, Edit3, Plus, Trash2 } from 'lucide-react';
 import { Button, EmptyState, Field, Modal, SectionHeading, formatDate } from './UI.jsx';
 import { EVENT_TYPES, getUpcomingEvents, getEventPlan, saveEvent, removeEvent } from '../events.js';
 
 const TYPE_LABELS = { exam: 'Klausur', internship: 'Praktikum', project: 'Projekt', application: 'Bewerbungsfrist', university: 'Hochschulfrist', test: 'Sprachtest / standardisierter Test', appointment: 'Termin', oral: 'Mündliche Leistung', presentation: 'Präsentation', homework: 'Hausaufgabe / Abgabe' };
 const intentFor = (type) => type === 'internship' ? 'start' : ['application', 'university', 'project', 'homework'].includes(type) ? 'deadline' : 'milestone';
 const dateLabel = (event) => `${formatDate(event.date, { day: 'numeric', month: 'short', year: 'numeric' })}${event.endDate ? ` – ${formatDate(event.endDate, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`;
-const timeLabel = (event) => event.daysUntil === 0 ? 'Heute' : event.daysUntil === 1 ? 'Morgen' : event.daysUntil < 0 ? `${Math.abs(event.daysUntil)} Tagen her` : `In ${event.daysUntil} Tagen`;
+const timeLabel = (event) => event.daysUntil === 0 ? 'Heute' : event.daysUntil === 1 ? 'Morgen' : event.daysUntil < 0 ? event.daysUntil === -1 ? 'Gestern' : `Vor ${Math.abs(event.daysUntil)} Tagen` : `In ${event.daysUntil} Tagen`;
 
-export function UpcomingEvents({ data, today, onOpenEvents }) {
-  const events = getUpcomingEvents(data, today).slice(0, 3);
-  return <section className="card upcoming-events"><SectionHeading title="Nächste Termine" action={<Button variant="ghost" onClick={onOpenEvents}>Alle Termine <ArrowRight size={15} /></Button>} />
-    {events.length ? <div className="stack compact">{events.map((event) => <button className="list-row upcoming-event" data-category={semanticCategory(event)} key={event.id} onClick={onOpenEvents} aria-label={`Termin öffnen ${event.title}`}><div className="grow"><strong>{event.title}</strong><p className="muted small">{TYPE_LABELS[event.type] || 'Meilenstein'} · {formatDate(event.date, { day: 'numeric', month: 'short' })}</p></div><span className="field-help nowrap">{timeLabel(event)}</span></button>)}</div> : <p className="muted small">Noch kein Termin. Trage deine nächste Prüfung oder Frist ein.</p>}
-  </section>;
+export function calendarEvents(data, today, history = false) {
+  const events = getUpcomingEvents(data, today, { includePast:history, includeCompleted:history });
+  const deadlines = getUniversityGoalDeadlines(data, today).filter(item => history || item.date >= today)
+    .map(item => ({ ...item, type:'university', intent:'deadline', resource:item.sourceUrl, pathway:'Both' }));
+  return [...events, ...deadlines].sort((a,b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
 }
 
 function EventForm({ data, event, today, onSave, onClose }) {
@@ -46,13 +47,18 @@ function EventForm({ data, event, today, onSave, onClose }) {
   </form></Modal>;
 }
 
-export default function Events({ data, today, onChange, notify, onEditExam, onAddExam, onOpenProfile }) {
+export default function Events({ activeEvent, onOpenFuture, data, today, onChange, notify, onEditExam, onAddExam, onOpenProfile }) {
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const [showHistory, setShowHistory] = useState(false);
-  const events = getUpcomingEvents(data, today, { includePast: showHistory, includeCompleted: showHistory });
+  const [showHistory, setShowHistory] = useState(() => !!activeEvent && !calendarEvents(data,today).some(e => e.id === activeEvent));
+  const events = calendarEvents(data, today, showHistory);
+  const [expanded, setExpanded] = useState(activeEvent);
+  React.useEffect(() => {
+    if (activeEvent) document.querySelector('.event-line.is-open')?.scrollIntoView({block:'nearest'});
+  }, [activeEvent]);
   function edit(event) {
-    if (event.source === 'custom') setEditing(data.events?.find((item) => item.id === event.sourceId) || null);
+    if (event.dateVerified && onOpenFuture) onOpenFuture('goals');
+    else if (event.source === 'custom') setEditing(data.events?.find((item) => item.id === event.sourceId) || null);
     else if (event.source === 'exam') onEditExam?.(event.sourceId);
     else onOpenProfile?.(event.source === 'sat' ? 'SAT' : event.source === 'ielts' ? 'IELTS' : event.source === 'university' ? 'Universities' : 'Goals');
   }
@@ -62,19 +68,35 @@ export default function Events({ data, today, onChange, notify, onEditExam, onAd
     onChange((current) => saveEvent(current, event));
     setEditing(null); notify?.('Termin gespeichert. Dein Lernplan wurde angepasst.');
   }
-  return <div className="stack events-view"><SectionHeading title="Termine und Fristen" action={events.length ? <Button onClick={() => setEditing({})}><Plus size={17} /> Termin hinzufügen</Button> : undefined} />
-    <div className="row spread wrap"><Button variant="ghost" onClick={onAddExam}>Prüfung hinzufügen <Plus size={15} /></Button><label className="checkbox-row small"><input type="checkbox" checked={showHistory} onChange={(e) => setShowHistory(e.target.checked)} /> Vergangene und erledigte anzeigen</label></div>
-    {!events.length && <EmptyState icon={CalendarDays} title={showHistory ? 'Noch keine gespeicherten Termine' : 'Keine anstehenden Termine'} description="Trage eine Abgabe, ein Praktikum oder eine Bewerbungsfrist ein." action={<Button onClick={() => setEditing({})}><Plus size={17} /> Termin hinzufügen</Button>} />}
+  return <div className="stack events-view"><SectionHeading title="Alle Termine" action={events.length ? <Button onClick={() => setEditing({})} aria-label="Termin hinzufügen"><Plus size={17} /> Termin</Button> : undefined} />
+    <div className="row spread wrap"><label className="checkbox-row small"><input type="checkbox" checked={showHistory} onChange={(e) => setShowHistory(e.target.checked)} /> Mit vergangenen und erledigten</label></div>
+    {!events.length && <EmptyState icon={CalendarDays} title={showHistory ? 'Noch keine gespeicherten Termine' : 'Keine anstehenden Termine'} description="Trage eine Abgabe, ein Praktikum oder eine Bewerbungsfrist ein." action={<Button onClick={() => setEditing({})} aria-label="Termin hinzufügen"><Plus size={17} /> Termin</Button>} />}
     {events.map((event) => {
-      const stages = getEventPlan(data, event.id, today);
-      return <section className="card event-card" data-category={semanticCategory(event)} key={event.id} data-event-id={event.id} data-event-source={event.source}><div className="row align-start"><div className="grow"><span className="chip event-type">{TYPE_LABELS[event.type] || 'Meilenstein'}{event.pathway !== 'Both' ? ` · ${event.pathway}` : ''}</span><h2>{event.title}</h2><p className="muted">{dateLabel(event)}{event.time ? ` · ${event.time}` : ''} · {event.intent === 'start' ? 'Beginn' : event.intent === 'deadline' ? 'Frist' : 'Meilenstein'} · {timeLabel(event)}</p>{event.status === 'completed' && <span className="chip">Erledigt</span>}</div><button className="icon-button" aria-label={`${event.title} bearbeiten`} onClick={() => edit(event)}><Edit3 size={17} /></button>{event.source === 'custom' && <button className="icon-button" aria-label={`${event.title} löschen`} onClick={() => setDeleting(event)}><Trash2 size={17} /></button>}</div>
+      const open = expanded === event.id;
+      const stages = open && !event.dateVerified ? getEventPlan(data, event.id, today) : [];
+      return <section className={`event-line ${open ? 'is-open' : ''}`} data-category={semanticCategory(event)} key={event.id} data-event-id={event.id} data-event-source={event.source}>
+        <button type="button" className="calendar-summary" aria-expanded={open} onClick={() => setExpanded(open ? '' : event.id)}>
+          <time dateTime={event.date}>{Number(event.date.slice(-2))}<small>{formatDate(event.date,{month:'short'})}</small></time>
+          <span><strong>{event.title}</strong><small>{TYPE_LABELS[event.type] || 'Meilenstein'} · {event.status === 'completed' ? 'Erledigt' : timeLabel(event)}{event.time && ' · ' + event.time}</small></span>
+          <ChevronDown size={17}/>
+        </button>
+        {open && <div className="event-body">
+          <div className="row spread wrap">
+            <p className="muted">{dateLabel(event)} · {event.intent === 'start' ? 'Beginn' : event.intent === 'deadline' ? 'Frist' : 'Meilenstein'}{event.pathway !== 'Both' && ' · ' + event.pathway}</p>
+            <div className="row">
+              <button className="icon-button" aria-label={`${event.title} bearbeiten`} onClick={() => edit(event)}><Edit3 size={17}/></button>
+              {event.source === 'custom' && <button className="icon-button" aria-label={`${event.title} löschen`} onClick={() => setDeleting(event)}><Trash2 size={17}/></button>}
+            </div>
+          </div>
         {event.preparation && <p className="muted small">{event.preparation}</p>}
         {event.notes && <p className="muted small">{event.notes}</p>}
         {event.pathway !== 'Both' && !data.profile.pathways.includes(event.pathway) && <p className="field-help">Dieser Studienweg ist derzeit inaktiv. Wähle {event.pathway} unter Zukunft → Mein Profil → Ziele, damit die Vorbereitung im Tagesplan erscheint.</p>}
         {!!stages.length && <details className="revision-details"><summary>Vorbereitungsplan · {stages.filter((stage) => stage.completed).length}/{stages.length} Schritte erledigt</summary><div className="revision-timeline">{stages.map((stage) => <div className={`revision-stage ${stage.completed ? 'completed' : ''}`} key={stage.id}><span className="timeline-dot">{stage.completed && <Check size={12} />}</span><div><span className="field-help">{formatDate(stage.date, { day: 'numeric', month: 'short' })} · {stage.minutes} min</span><strong>{stage.title}</strong><p className="muted small">{stage.steps?.join(' ')}</p>{!stage.completed && stage.requiresContiguous && stage.practiceMinutes > 0 ? <span className="field-help">{stage.practiceMinutes} Minuten Teilübung erfasst. Für den Probelauf fehlen noch {stage.requiredMinutes} Minuten am Stück.</span> : stage.completedMinutes > 0 && !stage.completed && <span className="field-help">{stage.completedMinutes} / {stage.minutes} Minuten erledigt</span>}</div></div>)}</div></details>}
         {event.resource && <a className="text-link" href={event.resource} target="_blank" rel="noreferrer">Offizielle Informationen <ArrowRight size={13} /></a>}
+        </div>}
       </section>;
     })}
+    <button className="text-button" onClick={onAddExam}><Plus size={15}/> Prüfung hinzufügen</button>
     {editing !== null && <EventForm data={data} key={editing.id || 'new'} event={editing.id ? editing : null} today={today} onSave={save} onClose={() => setEditing(null)} />}
     {deleting && <Modal title="Termin entfernen?" onClose={() => setDeleting(null)}><p className="muted">Künftige Vorbereitung entfällt. Deine erledigten Aufgaben bleiben erhalten.</p><div className="sheet-footer"><Button variant="secondary" onClick={() => setDeleting(null)}>Behalten</Button><Button onClick={() => { onChange((current) => removeEvent(current, deleting.sourceId)); setDeleting(null); notify?.('Termin entfernt.'); }}>Termin entfernen</Button></div></Modal>}
   </div>;
