@@ -8,7 +8,7 @@
   border-radius:20px;
   overflow-wrap:anywhere;
 }
-.journey-destination > div,.journey-destination button,.journey-current span,.journey-roadmap > span,.journey-profile-heading,.journey-current {
+.journey-destination > div,.journey-destination button,.journey-current span,.journey-current {
   display:flex;
   align-items:center;
   gap:8px;
@@ -19,46 +19,30 @@
 .journey-destination h2 select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
 .journey-destination p { color:inherit; margin:0; line-height:1.45; font-size:1rem }
 .journey-destination button { text-align:left; color:inherit; font-size:.9rem; font-weight:550; margin-top:10px; min-height:44px; padding:0 }
-.journey-destination svg,.journey-signal svg,.journey-roadmap svg { flex:none }
+.journey-destination svg,.journey-signal svg { flex:none }
 .journey-columns { display:grid; gap:22px; grid-template-columns:minmax(0,1fr) }
-.journey-focus,.journey-profile,.journey-checks,.journey-signal>div { min-width:0; overflow-wrap:anywhere }
-.journey-current,.journey-profile-heading { justify-content:space-between; flex-wrap:wrap }
-.journey-current { font-size:.92rem; color:var(--accent); font-weight:600 }
+.journey-focus,.journey-checks,.journey-signal>div { min-width:0; overflow-wrap:anywhere }
+.journey-current { justify-content:space-between; flex-wrap:wrap; font-size:.92rem; color:var(--accent); font-weight:600 }
 .journey-current span { gap:5px; font-size:.875rem; color:var(--muted); font-weight:450 }
-.journey-focus h2,.journey-profile-heading h2 { margin:12px 0 10px; font-size:clamp(1.25rem,3cqi,1.6rem); font-weight:570; line-height:1.28; letter-spacing:-.03em; text-wrap:pretty }
+.journey-focus h2 { margin:12px 0 10px; font-size:clamp(1.35rem,3cqi,1.65rem); font-weight:570; line-height:1.28; letter-spacing:-.03em; text-wrap:pretty }
 .journey-focus p,.journey-signal p { color:var(--muted); line-height:1.52; margin:0; font-size:.96rem; text-wrap:pretty }
 .journey-focus>.button { margin:18px 0 0; min-height:46px; gap:16px }
-.journey-roadmap { width:100%; display:grid; gap:9px; padding:16px 0 0; border-top:1px solid var(--line); margin-top:23px; color:var(--ink); font-size:1rem; text-align:left }
-.journey-roadmap>span { justify-content:space-between; min-width:0 }
-.journey-roadmap>span:first-child { font-weight:560 }
-.journey-line { position:relative; margin:5px 9% 0 }
-.journey-line:before { content:''; position:absolute; height:1px; background:var(--line); width:100% }
-.journey-line i,.journey-line svg { width:17px; height:17px; background:var(--bg); border:2px solid var(--line); border-radius:50%; z-index:1 }
-.journey-line svg { color:var(--bg); border-color:var(--accent); background:var(--accent) }
-.journey-line i.is-current { background:var(--accent); border:4px solid var(--accent-soft); box-shadow:0 0 0 1px var(--accent) }
-.journey-stations { font-size:.875rem; color:var(--muted); line-height:1.4 }
-.journey-stations>span { min-width:0; text-align:center; hyphens:auto }
-.journey-stations>span[aria-current] { color:var(--ink); font-weight:550 }
-.journey-checks,.journey-profile-grid { display:grid; gap:15px; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); align-content:start }
+.journey-checks { display:grid; gap:15px; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); align-content:start }
 .journey-signal { display:grid; grid-template-columns:auto minmax(0,1fr); align-content:start; gap:13px }
 .journey-signal>svg { color:var(--accent); margin-top:2px }
 .journey-signal .is-warning { color:var(--danger) }
 .journey-signal h3 { font-size:1rem; font-weight:600; line-height:1.4; margin:0 0 4px; letter-spacing:-.015em }
 .journey-signal p { font-size:.92rem }
-.journey-signal .text-button,.journey-profile .text-button { min-height:44px; font-size:.9rem; text-align:left }
-.journey-profile,.journey-checks { border-top:1px solid var(--line); padding-top:21px }
-.journey-profile-heading { margin:0 0 18px }
-.journey-profile-heading h2 { margin:0 }
-.journey-profile > .text-button { margin-top:10px }
+.journey-signal .text-button { min-height:44px; font-size:.9rem; text-align:left }
 @container (min-width: 39rem) {
   .journey-columns { grid-template-columns:1.1fr 1fr; gap:clamp(25px,4cqi,55px); margin-block:8px }
-  .journey-checks { border-top:0; border-left:1px solid var(--line); padding:0 0 0 clamp(25px,4cqi,55px); grid-template-columns:minmax(0,1fr) }
-  .journey-profile-grid { gap:38px }
+  .coach-upcoming { border-top:0; border-left:1px solid var(--line); padding:0 0 0 clamp(25px,4cqi,55px); grid-template-columns:minmax(0,1fr) }
+
 }
 @container (max-width: 38.99rem) {
   .journey-focus>.button { width:100%; justify-content:space-between }
-  .journey-destination { background-position:center,75% center; text-shadow:0 1px 5px #0e3737 }
   .journey-destination button { text-shadow:inherit }
+  .journey-destination { text-shadow:0 1px 5px #0e3737; background-image:linear-gradient(0deg,#0b292685,transparent 70%),linear-gradient(90deg,rgba(8,40,37,.84),rgba(8,40,37,.47) 48%,rgba(8,40,37,0) 84%),url('/horizon.svg'); background-position:center,center,75% center }
 }
 @container (min-width:39rem) {
   .journey-destination {
@@ -66,4 +50,76 @@
     background-position:center,right 28%;
     background-size:cover,min(100%,720px) auto;
   }
+}
+.coach-track { display:flex; gap:3px; flex:none }
+.coach-track i { width:7px; height:7px; border-radius:50%; background:#ffffff56 }
+.coach-track i.on { background:#fff }
+.journey-destination button { line-height:1.4 }
+.journey-focus>.text-button { display:flex; min-height:44px }
+.coach-upcoming { display:grid; align-content:start; min-width:0 }
+.coach-upcoming button,.coach-nav button,.coach-list button,.coach-phase,.coach-choices button {
+  width:100%; min-width:0; padding:11px 0; min-height:48px; display:flex; align-items:center; gap:12px;
+  color:var(--ink); text-align:left; font-size:.96rem; line-height:1.4; overflow-wrap:anywhere
+}
+.coach-upcoming .coach-route { font-size:1.02rem; font-weight:600 }
+.coach-route svg:first-child,.coach-nav svg:first-child,.coach-list svg:first-child { color:var(--accent) }
+.coach-upcoming button:not(.coach-route) { position:relative; font-size:.925rem; padding-left:6px; color:var(--muted); gap:18px }
+.coach-upcoming i,.coach-list i { width:8px; height:8px; border:1.5px solid var(--accent); border-radius:50%; flex:none }
+.coach-upcoming button:nth-child(2)::after { content:''; width:1px; background:var(--line); position:absolute; top:calc(50% + 6px); left:9.5px; height:calc(100% - 12px) }
+.coach-nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:0 28px; border-top:1px solid var(--line); padding-top:10px }
+.coach-nav svg,.coach-list svg,.coach-phase svg,.coach-route svg { flex:none }
+.coach-nav svg:last-child,.coach-list svg:last-child,.coach-route svg:last-child,.coach-phase>svg { margin-left:auto; color:var(--muted) }
+.coach-nav button:hover,.coach-upcoming button:hover,.coach-list button:hover,.coach-phase:hover { color:var(--accent) }
+.coach-ideas,.coach-guide,.coach-requirements,.coach-phase-body,.coach-note { overflow-wrap:anywhere }
+.coach-ideas,.coach-requirements,.future-hub .goal-roadmap { max-width:48rem }
+.coach-ideas p,.coach-guide p,.coach-phase-body p,.coach-requirements p { line-height:1.55; font-size:.96rem; margin:0 }
+.coach-ideas>p,.coach-phase-body p,.coach-requirements>p { color:var(--muted) }
+.coach-ideas>.button { margin:15px 0 }
+.coach-list button { border-top:1px solid var(--line); padding-block:15px }
+.coach-list small,.coach-guide small,.coach-phase small { display:block; font-size:.84rem; color:var(--muted); margin-top:4px; font-weight:400 }
+.coach-phase { font-weight:580; letter-spacing:-.01em; font-size:1.06rem; padding-block:15px }
+.coach-phase[aria-expanded=true]>svg { transform:rotate(180deg) }
+.coach-phase>span { display:grid; place-items:center; border-radius:50%; background:var(--accent-soft); color:var(--accent); width:34px; height:34px; flex:none; font-size:.93rem }
+.coach-phases [aria-current] .coach-phase>span { color:var(--surface); background:var(--accent) }
+.coach-phases section+section { border-top:1px solid var(--line) }
+.coach-phase-body { padding:0 0 20px clamp(4px,4cqi,46px) }
+.coach-phase-body .coach-list { margin:15px 0 3px }
+.coach-phase-body .coach-list small { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical }
+.coach-phase-body .field-help { font-size:.88rem }
+.coach-list i { margin-inline:5px }
+.coach-note { padding:12px 0 }
+.coach-note p,.coach-copy { white-space:pre-wrap; margin-top:6px; user-select:text }
+.coach-guide .modal-body small:first-child { margin:0 0 6px; font-weight:580; color:var(--accent) }
+.coach-choices { display:grid; gap:8px }
+.coach-choices button { border:1px solid var(--line); border-radius:13px; padding:12px 16px; justify-content:space-between }
+.coach-choices button[aria-pressed=true] { border-color:var(--accent); background:var(--accent-soft); color:var(--accent) }
+.coach-guide ol { padding-left:22px; margin:0; display:grid; gap:10px; font-size:.95rem; line-height:1.5 }
+.coach-guide li { padding-left:4px }
+.coach-guide li::marker { color:var(--accent); font-weight:650 }
+.coach-source { background:var(--accent-soft); padding:14px 16px; border-radius:14px }
+.coach-source p,.coach-source small { font-size:.875rem; line-height:1.48 }
+.coach-guide .text-button { min-height:44px; text-align:left; font-size:.9rem; line-height:1.42 }
+.coach-guide .text-button svg { flex:none }
+.coach-links { display:flex; flex-wrap:wrap; gap:0 20px }
+.coach-confirm { display:flex; gap:12px; align-items:center; min-height:44px }
+.coach-confirm input { width:20px; height:20px; flex:none }
+@container (max-width:38.99rem) {
+  .coach-upcoming { border-top:1px solid var(--line); padding-top:8px }
+  .coach-upcoming button:not(.coach-route) { min-height:44px; padding-block:7px }
+  .coach-nav { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:13px }
+  .coach-nav button { gap:8px; font-size:.875rem }
+  .coach-nav svg:last-child { display:none }
+}
+@container (max-width:20rem) {
+  .coach-nav { grid-template-columns:1fr }
+  .coach-track { display:none }
+}
+
+.coach-guide .coach-source summary { min-height:38px; font-size:.9rem }
+.coach-result strong { display:block; margin-bottom:5px }
+.coach-guide .field-help { font-size:.855rem }
+.goal-roadmap>.field>.field-help { overflow-wrap:anywhere; font-size:.925rem }
+@container (max-width:26rem) {
+  .journey-destination button { width:100%; gap:7px; font-size:.865rem }
+  .journey-destination button svg { margin-left:auto }
 }

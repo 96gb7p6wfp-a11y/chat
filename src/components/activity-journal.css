@@ -1,0 +1,24 @@
+.journal-entry .field-label,.activity-journal .text-button,.activity-journal .text-link { font-size:.9rem }
+.journal-entry .field-help,.activity-journal small { font-size:.83rem }
+.journal-entry h3 { font-size:1.04rem }
+.journal-entry p,.activity-journal p { font-size:.95rem; line-height:1.5 }
+.activity-journal { max-width:48rem; overflow-wrap:anywhere }
+.journal-intro { display:flex; flex-wrap:wrap; align-items:center; gap:18px; padding-block:6px 26px; border-bottom:1px solid var(--line) }
+.journal-intro>div { flex:1 1 19rem }
+.journal-intro h2 { font-size:1.3rem; letter-spacing:-.03em; margin-bottom:6px }
+.journal-intro p { color:var(--muted) }
+.activity-journal details { border-bottom:1px solid var(--line) }
+.activity-journal summary { cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:12px; padding-block:18px; list-style:none }
+.activity-journal summary span { display:grid; gap:5px }
+.activity-journal summary::-webkit-details-marker { display:none }
+.activity-journal details[open] summary svg { transform:rotate(180deg) }
+.activity-journal ol { list-style:none; margin:0; padding:0 10px 0 16px; border-left:2px solid var(--accent-soft) }
+.activity-journal li { display:grid; gap:5px; padding-block:8px; line-height:1.42; font-size:.96rem }
+.activity-journal li+li { margin-top:12px }
+.activity-journal details>.text-button { display:flex; margin-block:8px 14px }
+.activity-journal>.text-button { margin-top:18px; text-align:left }
+.journal-entry form.stack { gap:16px }
+.journal-entry textarea { min-height:74px }
+.journal-entry .journal-time { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.25rem),1fr)); gap:14px }
+.journal-entry .sheet-footer>.button-secondary { flex-basis:5rem; padding-inline:8px }
+.journal-entry .sheet-footer>.button-primary { flex-basis:10rem; padding-inline:8px }
