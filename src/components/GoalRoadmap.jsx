@@ -1,50 +1,37 @@
-import React, { useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
-import { Button, Field, formatDate } from './UI.jsx';
+import React from 'react';
+import { ArrowRight, Check } from 'lucide-react';
+import { Button, Field } from './UI.jsx';
+import { getUniversityGoalRoadmap, normalizeUniversityGoals } from '../university-goals.js';
 import { presetLabel } from './UniversityGoals.jsx';
 import './university-goals.css';
 
-export default function GoalRoadmap({ plan, onSelect, onGoals, show, open }) {
-  const {goal,summary,currentIndex,route,phases,records} = plan;
-  const [expanded,setExpanded] = useState(currentIndex);
-  if (!goal) return <div className="stack"><h2>Dein Studiengang gibt den Weg vor.</h2><Button onClick={onGoals}>Studienziel wählen<ArrowRight size={16}/></Button></div>;
-  const outstanding = goal.comparisons.filter(r=>!r.confirmed || r.evidence==='missing' || r.status==='improvement-needed');
+export default function GoalRoadmap({ data, today, selectedGoal, onSelect, onGoals }) {
+  const goals = normalizeUniversityGoals(data.universityGoals).goals.filter(goal => goal.active);
+  const selected = goals.find(goal => goal.id === selectedGoal)?.id || goals.find(goal => goal.priority === 'high')?.id || goals[0]?.id || '';
+  const roadmap = getUniversityGoalRoadmap(data, selected, today);
+  if (!roadmap) return <div className="stack"><h2>Dein Studiengang gibt den Weg vor.</h2><Button onClick={onGoals}>Studienziel wählen<ArrowRight size={16}/></Button></div>;
   return <section className="goal-roadmap stack" aria-label="Dein Studiengangsweg">
-    <Field label="Weg für Studienziel" help={goal.programme}>
-      <select value={goal.id} onChange={event => onSelect(event.target.value)}>
-        {summary.goals.map(item => <option key={item.id} value={item.id}>{presetLabel(item)} · {item.entryYear}{summary.goals.some(g=>g.id!==item.id && g.name===item.name) ? ' · '+item.programme : ''}</option>)}
+    <Field label="Weg für Studienziel">
+      <select value={selected} onChange={event => onSelect(event.target.value)}>
+        {goals.map(goal => <option key={goal.id} value={goal.id}>{presetLabel(goal)} · {goal.programme} · {goal.entryYear}</option>)}
       </select>
     </Field>
-    <div className="coach-phases">{phases.map((phase,i)=>{
-      const active=i===currentIndex, expandedHere=expanded===i;
-      return <section key={phase.name} aria-current={active?'step':undefined}>
-        <button className="coach-phase" aria-expanded={expandedHere} onClick={()=>setExpanded(expandedHere?-1:i)}>
-          <span>{phase.complete?<Check size={16}/>:i+1}</span>
-          <div>{phase.name}<small>{active && !plan.enrolled ? 'Hier bist du · ' : ''}{phase.period}</small></div>
-          <ChevronDown size={18}/>
-        </button>
-        {expandedHere && <div className="coach-phase-body">
-          <p>{phase.objective}</p>
-          <div className="coach-list">{phase.steps.map(step=><button key={step.key} onClick={()=>show(step)} data-testid={'step-'+step.key}>
-            {step.done ? <Check size={18} aria-label="Erledigt"/> : <i/>}
-            <span>{step.title}{step.record && <small>{step.record.note}</small>}</span><ChevronRight size={16}/>
-          </button>)}</div>
-          <p className="field-help"><strong>Etappenziel</strong> · {phase.criteria}</p>
-        </div>}
-      </section>;
-    })}</div>
-    <button className="text-button" onClick={()=>open('funds')}>{outstanding.length ? outstanding.length+' Vorgaben noch zu klären' : 'Vorgaben und Nachweise prüfen'} <ArrowRight size={16}/></button>
-    <details className="product-details"><summary>Vom Studienstart bis heute</summary>
-      <dl className="university-horizons">{route.horizons.map(([label,action])=><div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}</dl>
-      <p className="field-help">Die Etappen sind Planungshilfen. Eine abgeschlossene Etappe bestätigt keine Zulassung.</p>
+    <dl className="university-horizons">
+      {roadmap.horizons.map(([label, action]) => <div key={label}><dt>{label}</dt><dd>{action}</dd></div>)}
+    </dl>
+    <Button onClick={onGoals}>Studienziele & Nachweise öffnen<ArrowRight size={16}/></Button>
+    <details className="product-details" open={roadmap.past || roadmap.budget?.shortfall > 0}>
+      <summary>{roadmap.past ? 'Frist verstrichen' : roadmap.budget?.shortfall > 0 ? 'Alternative bei Finanzierungslücke' : 'Alternative vorbereiten'}</summary>
+      <p>{roadmap.fallback}</p>
     </details>
-    <details className="product-details" open={route.past || route.budget?.shortfall > 0}>
-      <summary>{route.past ? 'Frist verstrichen' : route.budget?.shortfall > 0 ? 'Alternative bei Finanzierungslücke' : 'Alternative vorbereiten'}</summary>
-      <p>{route.fallback}</p>
-      <button className="text-button" onClick={onGoals}>Studienziele vergleichen <ArrowRight size={15}/></button>
+    <details className="product-details"><summary>Quellen & fehlende Nachweise</summary>
+      <ol className="goal-route-list">{roadmap.stages.map((stage, index) => <li key={stage.id}>
+        <span className="goal-route-index">{stage.checked === stage.total && stage.total > 0 ? <Check size={16}/> : index + 1}</span>
+        <div><h2>{stage.title}</h2><small>{stage.checked} von {stage.total} Anforderungen quellengeprüft</small>
+          {stage.requirements.filter(item => item.evidence === 'missing').map(item => <p key={item.id}>{item.label} · Nachweis fehlt</p>)}
+          <p>{stage.next ? stage.next.label + ' · ' + stage.next.statusLabel.toLocaleLowerCase('de-DE') : 'Anwendbarkeit deiner Nachweise prüfen.'}</p>
+        </div>
+      </li>)}</ol>
     </details>
-    {!!records.length && <details className="product-details"><summary>Meine Notizen ({records.length})</summary>
-      {records.slice().reverse().map(row=><div key={row.key} className="coach-note"><strong>{row.title} · {formatDate(row.date)}</strong><p>{row.note}</p></div>)}
-    </details>}
   </section>;
 }

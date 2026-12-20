@@ -55,22 +55,6 @@ export function normalizeJourney(value) {
   };
 }
 
-export function changeJourney(data, patch) {
-  const config = data.universityGoals;
-  return { ...data, universityGoals: { ...config, journey: normalizeJourney({ ...config?.journey, ...patch }) } };
-}
-
-export function saveJourneyStep(data, goal, step, today, note) {
-  const journey = normalizeJourney(data.universityGoals.journey);
-  const records = journey.records.filter(row => !sameStep(row,goal,step.key));
-  if (note != null) records.push({goalId:goal.id, programme:goal.programme, year:goal.entryYear, key:step.key, title:step.title, date:today, note});
-  return changeJourney(data,{records});
-}
-
-export function sameStep(record,goal,key) {
-  return record.goalId === goal.id && record.programme === goal.programme && record.year === goal.entryYear && record.key === key;
-}
-
 export function normalizeUniversityGoals(value = {}) {
   const input = object(value);
   return { version: 1,
@@ -160,7 +144,7 @@ export function compareUniversityRequirement(data, goal, requirement, today) {
 
 const priorityOrder = { high: 0, normal: 1, low: 2 };
 const activeGoals = data => normalizeUniversityGoals(data.universityGoals).goals.filter(goal => goal.active).sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
-export function supportsSubject(goal, subjectId) {
+function supportsSubject(goal, subjectId) {
   const technical = /engineering|ingenieur|technik|technolog/i.test(goal.programme);
   const business = /business|wirtschaft|economics|management/i.test(goal.programme);
   const computing = /computer science|informatik|\bai\b|artificial intelligence|data science|computing/i.test(goal.programme);
@@ -177,7 +161,7 @@ export function getUniversitySubjectBoost(data, subjectId, today) {
 
 export function getUniversityGoalSummary(data, today) {
   const goals = activeGoals(data).map(goal => ({ ...goal, label: `${UNIVERSITY_PRESETS.find(item => item.id === goal.institutionId)?.shortName || goal.name} · ${goal.programme}`, comparisons: goal.requirements.map(requirement => compareUniversityRequirement(data, goal, requirement, today)) }));
-  const primary = goals.find(goal => goal.id === data.universityGoals?.journey?.selectedId) || goals[0] || null;
+  const primary = goals[0] || null;
   if (!primary) return { goals, primary: null, destination: 'Dein Studienziel', gap: 'Noch kein Studiengang ausgewählt.', nextAction: { type: 'goal-setup', title: 'Ein konkretes Studienziel wählen', why: 'Mit Studiengang und Eintrittsjahr lässt sich prüfen, welche Anforderungen wirklich zählen.', minutes: 10, subjectId: '' } };
   const academic = supportsSubject(primary, 'mathematics') ? calculateSubject(data, 'mathematics') : null;
   const relevant = primary.comparisons.find(item => item.status === 'improvement-needed');
@@ -239,18 +223,7 @@ export function getSATRelevance(data, today) {
   return { items, recommendPreparation, shouldPrepare: recommendPreparation, decision, status: decision, headline, needsVerification };
 }
 
-export function getUniversityGoalCandidates(data, today, plan) {
-  if (plan) {
-    const { action, booked, paused } = plan;
-    if (!action || action.subjectId || paused || booked) return [];
-    const score = action.urgent ? 170 : action.priority ? 109 : 73;
-    return [{ key: action.taskKey, title:action.title, minutes:action.minutes, score,
-      priority:score > 100 ? 'high' : 'medium', category:'university', goalId:'university',
-      universityGoalId:action.goal.id, linkedGoal:text(action.goal.label,400), roadmapAction:true,
-      roadmapStepId:action.taskKey, roadmapItemId:'admissions-' + action.goal.id,
-      reason:action.why, objective:action.title, steps:action.steps, expectedResult:action.result,
-      resource:action.source?.url || '' }];
-  }
+export function getUniversityGoalCandidates(data, today) {
   const summary = getUniversityGoalSummary(data, today);
   if (!summary.primary) return [];
   const deadline = summary.deadlines.filter(item => item.daysUntil != null && item.daysUntil >= 0 && item.daysUntil <= 30).sort((a, b) => a.daysUntil - b.daysUntil)[0];

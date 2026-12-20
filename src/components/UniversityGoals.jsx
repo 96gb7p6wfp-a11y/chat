@@ -68,7 +68,7 @@ function RequirementForm({ data, goal, requirement, today, onChange, onClose }) 
   </form></Modal>;
 }
 
-function GoalDetail({ onChooseGoal, portfolio, data, goal, today, onChange, onClose, onEdit, onRequirement, onLearn, onApplyAbiturTarget }) {
+function GoalDetail({ portfolio, data, goal, today, onChange, onClose, onEdit, onRequirement, onLearn, onApplyAbiturTarget }) {
   const summary = getUniversityGoalSummary({ ...data, universityGoals: { ...data.universityGoals, goals: [{ ...goal, active: true }] } }, today);
   const compared = summary.primary.comparisons;
   const [kind, setKind] = useState('deadline');
@@ -80,7 +80,6 @@ function GoalDetail({ onChooseGoal, portfolio, data, goal, today, onChange, onCl
   }));
   return <Modal title="Studienziel im Blick" onClose={onClose}><div className="university-goal-detail stack">
     <header className="university-destination"><span>{presetLabel(goal)} · {goal.country === 'UK' ? 'Vereinigtes Königreich' : goal.country === 'USA' ? 'USA' : 'Deutschland'} · {goal.entryYear}</span><h3>{goal.programme}</h3><button className="text-button" onClick={onEdit}><Pencil size={14}/>Ziel bearbeiten</button></header>
-    {onChooseGoal && goal.active && <Button onClick={()=>onChooseGoal(goal.id)}>Dieses Ziel verfolgen <ArrowRight size={16}/></Button>}
     {!portfolio && <section className="university-next-action"><span>Nächster Schritt</span><h4>{summary.nextAction.title}</h4><p>{summary.nextAction.why}</p>{summary.nextAction.type === 'academic' && onLearn ? <Button onClick={() => onLearn(summary.nextAction.subjectId)}>Lernen öffnen <ArrowRight size={15}/></Button> : <Button onClick={() => next ? onRequirement(next) : add()}>Eine Anforderung prüfen <ArrowRight size={15}/></Button>}</section>}
     {summary.abiturTarget && onApplyAbiturTarget && <Button variant="secondary" onClick={() => onApplyAbiturTarget(summary.abiturTarget)}>Bestätigtes Abiturziel übernehmen · {summary.abiturTarget.grade.toLocaleString('de-DE')}</Button>}
     <Portfolio expanded={portfolio} data={data} goal={goal} onChange={onChange}/>
@@ -99,7 +98,7 @@ function GoalDetail({ onChooseGoal, portfolio, data, goal, today, onChange, onCl
   </div></Modal>;
 }
 
-export default function UniversityGoals({ onChooseGoal, data, today, onChange, notify, onLearn, onApplyAbiturTarget, embedded = false }) {
+export default function UniversityGoals({ data, today, onChange, notify, onLearn, onApplyAbiturTarget, embedded = false }) {
   const [modal, setModal] = useState(null), [pendingDelete, setPendingDelete] = useState(''), [compare, setCompare] = useState(false);
   const config = normalizeUniversityGoals(data.universityGoals), summary = getUniversityGoalSummary(data, today), sat = getSATRelevance(data, today);
   const entryYear = data.profile.universityStartYear || data.profile.graduationYear;
@@ -116,19 +115,19 @@ export default function UniversityGoals({ onChooseGoal, data, today, onChange, n
       {compare && <div className="university-comparison" aria-label="Studienziele im Vergleich">{summary.goals.map(goal => <details className="product-details" key={goal.id}><summary>{goal.label}</summary><CostLine data={data} goal={goal}/>{['overall', 'subject', 'english', 'sat', 'admissions-test'].map(kind => { const requirement = goal.comparisons.find(item => item.kind === kind); return requirement ? <div className="university-comparison-line" key={kind}><span>{REQUIREMENT_LABELS[kind]}</span><strong>{requirement.statusLabel}</strong></div> : null; })}<p>{getUniversityGoalSummary({ ...data, universityGoals: { ...data.universityGoals, goals: [{ ...goal, active: true }] } }, today).nextAction.title}</p><Button variant="secondary" onClick={() => setModal({ type: 'detail', goalId: goal.id })}>Nächsten Schritt ansehen</Button></details>)}</div>}
       <details className="product-details university-sat-decision"><summary>Brauche ich SAT?</summary><div className="stack compact"><strong>{sat.headline}</strong>{sat.items.map(item => <div key={item.id}><p><strong>{item.label}</strong></p><p className="field-help">{item.reason}</p></div>)}{sat.needsVerification && <p className="field-help">Die Regeln für dein Eintrittsjahr bleiben zu prüfen. Ohne bestätigten Bedarf wird SAT nicht automatisch empfohlen.</p>}</div></details>
     </>}
-    <GoalDialogs {...{ onChooseGoal, data, today, onChange, onLearn, onApplyAbiturTarget, modal, setModal }}/>
+    <GoalDialogs {...{ data, today, onChange, onLearn, onApplyAbiturTarget, modal, setModal }}/>
     {pendingDelete && <Modal title="Studienziel entfernen?" onClose={() => setPendingDelete('')}><p>Deine Noten, Lernfortschritte und bisherigen Hochschulnotizen bleiben erhalten.</p><div className="sheet-footer"><Button variant="secondary" onClick={() => setPendingDelete('')}>Behalten</Button><Button onClick={() => { onChange(current => removeUniversityGoal(current, pendingDelete)); setPendingDelete(''); notify?.('Studienziel entfernt.'); }}>Ziel entfernen</Button></div></Modal>}
   </section>;
 }
 
-export function GoalDialogs({ onChooseGoal, data, today, onChange, onLearn, onApplyAbiturTarget, modal, setModal }) {
+export function GoalDialogs({ data, today, onChange, onLearn, onApplyAbiturTarget, modal, setModal }) {
   if (!modal) return null;
   const config = normalizeUniversityGoals(data.universityGoals);
   const selected = config.goals.find(goal => goal.id === modal.goalId);
   return <>
     {modal.type === 'budget' && <BudgetForm config={config} onChange={onChange} onClose={() => setModal(null)}/>}
     {modal?.type === 'goal' && <GoalForm key={selected?.id || 'new'} data={data} goal={selected} today={today} onChange={onChange} onClose={() => setModal(null)}/>}
-    {modal?.type === 'detail' && selected && <GoalDetail onChooseGoal={onChooseGoal} portfolio={modal.portfolio} data={data} goal={selected} today={today} onChange={onChange} onClose={() => setModal(null)} onEdit={() => setModal({ type: 'goal', goalId: selected.id })} onRequirement={requirement => requirement && setModal({ type: 'requirement', goalId: selected.id, requirementId: requirement.id, draft: requirement })} onLearn={onLearn} onApplyAbiturTarget={onApplyAbiturTarget}/>}
+    {modal?.type === 'detail' && selected && <GoalDetail portfolio={modal.portfolio} data={data} goal={selected} today={today} onChange={onChange} onClose={() => setModal(null)} onEdit={() => setModal({ type: 'goal', goalId: selected.id })} onRequirement={requirement => requirement && setModal({ type: 'requirement', goalId: selected.id, requirementId: requirement.id, draft: requirement })} onLearn={onLearn} onApplyAbiturTarget={onApplyAbiturTarget}/>}
     {modal?.type === 'requirement' && selected && <RequirementForm key={modal.requirementId} data={data} goal={selected} requirement={selected.requirements.find(requirement => requirement.id === modal.requirementId) || modal.draft} today={today} onChange={onChange} onClose={() => setModal({ type: 'detail', goalId: selected.id })}/>}
   </>;
 }

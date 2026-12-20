@@ -146,9 +146,7 @@ function App() {
     }
   }
   function skipToday(task) { update(current => skipTask(current.study?.active?.taskId === task.id ? finishStudy(current,new Date()) : current,task.id));setModal(null);notify('Für heute ausgelassen. Dein Lernplan ist angepasst.'); }
-  function showLinkedGoal(task) {
-    if (task.roadmapStepId?.startsWith('coach-')) {setModal(null);openFuture(task.roadmapStepId);return;}
-    setPlanPathway(task.roadmapItemId?.startsWith('Germany-')?'Germany':'USA');setModal(null);openFuture('roadmap'); }
+  function showLinkedGoal(task) { setPlanPathway(task.roadmapItemId?.startsWith('Germany-')?'Germany':'USA');setModal(null);openFuture('roadmap'); }
   function showEvents() { setModal(null);showPlan('events'); }
   function openProfile(section='Goals') { setProfileSection(section);setModal(null); if(['SAT','IELTS'].includes(section)){setFutureTest(section==='SAT'?'sat':'ielts');openFuture('tests');}else openFuture(section==='Settings'?'settings':section==='Activities'?'activities':section==='Universities'?'universities':'profile'); }
   function openFocus() { setModal({type:'focus'}); }
@@ -253,7 +251,6 @@ function TaskDetail({task,data,today,onClose,onSave,onComplete,onSkip,onRemove,o
   function finishLearning() { save(); if (!task.completed && task.date <= today) onComplete(); onClose(); }
   return <Modal title={academic ? 'Lerneinheit' : 'Dein nächster Schritt'} onClose={close}><div className="task-detail stack">
     {task.skipped && <p className="field-help">Für später gespeichert. Deine Antworten bleiben erhalten.</p>}
-    {task.roadmapStepId?.startsWith('coach-') && <Button onClick={() => {save();onGoal();}}>Schritt mit Anleitung öffnen <ArrowRight size={16}/></Button>}
     <GuidedLearning data={data} task={task} today={today} onChange={onChange} draft={notes} onDraftChange={setNotes} showObjective={true} onFinish={finishLearning}/>
     {academic && <details className="product-details"><summary>Notizen & Entwürfe</summary><Field label="Deine gespeicherten Notizen" help="Bleiben neben den Antworten deiner Lerneinheit erhalten."><textarea value={notes} onChange={event => setNotes(event.target.value)} rows={4} maxLength={5000}/></Field></details>}
     {!academic && <div className="sheet-footer"><Button variant="secondary" onClick={() => {save();onClose();}}>Notiz speichern</Button><Button disabled={task.date > today} onClick={() => {save();onComplete();onClose();}}><Check size={17}/>{task.completed ? 'Als offen markieren' : 'Aufgabe abschließen'}</Button></div>}
